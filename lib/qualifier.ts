@@ -382,7 +382,8 @@ export type Interjection =
   | "think_later"
   | "has_it"
   | "tell_case"
-  | "can_build";
+  | "can_build"
+  | "course_detail";
 
 /**
  * "คุยกับบอทหรือคน" — ระวังคำว่าบอทที่เป็นงาน (แชตบอท / LINE bot) ไม่นับ
@@ -401,7 +402,7 @@ export function isBotQuestion(text: string): boolean {
   );
 }
 
-export function detectInterjection(text: string, pending: Pending | null): Interjection | null {
+export function detectInterjection(text: string, pending: Pending | null, segment?: Segment): Interjection | null {
   const t = normalize(text);
   const c = t.replace(/\s+/g, "");
   if (isBotQuestion(text)) return "is_bot";
@@ -414,6 +415,12 @@ export function detectInterjection(text: string, pending: Pending | null): Inter
   if (/ขอนัด|นัดคุย|นัดเวลา|นัดได้|อยากนัด|ว่างวันไหน|สะดวกวันไหน|ว่างกี่โมง|คุยทางzoom|zoomได้|ซูมได้|โทรคุย|โทรหาผม|โทรหาหน่อย|โทรกลับ|ขอเจอ|^คุย(ครับ|ค่ะ|คะ)?$|^สะดวกคุย/.test(c))
     return "appointment";
   if (/ลดได้ไหม|ลดได้มั้ย|ลดราคา|ส่วนลด|ต่อรอง|ถูกกว่านี้|ลดหน่อย|แพงไป|แพงจัง|แพงมาก|^แพง/.test(c)) return "negotiate";
+
+  // "ขอรายละเอียดคอร์ส" ต้องได้รายละเอียดคอร์ส ไม่ใช่ลิงก์ผลงาน (ลูกค้าจริงหลุด 23 พ.ย. 69)
+  const courseWord = /คอร์ส|หลักสูตร|คลาส|course/.test(c);
+  const detailWord = /รายละเอียด|ราบละเอียด|ละเอียด|ข้อมูล|เนื้อหา|สอนอะไร|เรียนอะไร|เรียนยังไง|กี่ชั่วโมง|กี่ชม|ราคา|เท่าไร|เท่าไหร่|ค่าเรียน|เรียนที่ไหน|ออนไลน์|online|onsite/.test(c);
+  if ((courseWord && detailWord) || (segment === "self_learn" && /รายละเอียด|ราบละเอียด|ข้อมูล|เนื้อหา|สอนอะไร|เรียนอะไร/.test(c)))
+    return "course_detail";
 
   const priceWord = /ราคา|เท่าไร|เท่าไหร่|กี่บาท|ค่าใช้จ่าย|ค่าบริการ|ค่าเรียน|ค่าคอร์ส/.test(c);
   const asking = /เท่าไร|เท่าไหร่|กี่บาท|ไหม|มั้ย|ยังไง|อย่างไร|เริ่ม|ประมาณ|คิดยังไง|\?|ขอ/.test(c);
@@ -536,6 +543,28 @@ export function workflowParts(task: string): { parts: OutPart[]; ids: string[] }
   }
   parts.push({ text: VOICE.format, replies: FORMAT_BUTTONS });
   return { parts, ids: [first.id] };
+}
+
+/** รายละเอียดคอร์ส: ชั่วโมง · คอร์สที่ต้องเรียนก่อน · ราคาตาม MASTER (ห้ามแต่งรอบเรียน/วันที่) */
+export function courseDetailText(recommended: string[]): { text: string; ids: string[] } {
+  const base = (recommended.length ? recommended : ["01", "02"])
+    .map((id) => courseById(id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  // ใส่คอร์สที่ต้องเรียนก่อนไว้ข้างหน้า ลูกค้าจะได้เห็นราคารวมจริง
+  const ordered: NonNullable<ReturnType<typeof courseById>>[] = [];
+  for (const c of base) {
+    const pre = c.prereq ? courseById(c.prereq) : undefined;
+    if (pre && !ordered.includes(pre)) ordered.push(pre);
+    if (!ordered.includes(c)) ordered.push(c);
+  }
+  const lines = ordered.map((c) => {
+    const needFirst = base.some((b) => b.prereq === c.id) && !base.includes(c) ? " (ต้องเรียนก่อน)" : "";
+    return coursePriceLine(c).replace(`${c.hours} ชม.`, `${c.hours} ชม.${needFirst}`);
+  });
+  return {
+    text: `รายละเอียดคอร์สครับ เรียนเป็นกลุ่ม ผมสอนเอง\n${lines.join("\n")}`,
+    ids: ordered.map((c) => c.id),
+  };
 }
 
 export function selfLearnPrice(recommended: string[]): string {

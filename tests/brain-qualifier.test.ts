@@ -412,3 +412,27 @@ describe("แชททดลอง 19 พ.ย. รอบ 2 — คำถาม�
     expect(out[4].kind).toBe("multi");
   });
 });
+
+describe("ลูกค้าจริง 23 พ.ย. — 'ขอรายละเอียดคอร์ส' ต้องได้รายละเอียดคอร์ส", () => {
+  it("อยากเรียนเอง → ทำแชตบอท → ขอรายละเอียดคอร์ส → ได้ชั่วโมง/คอร์สที่ต้องเรียนก่อน/ราคา แล้วถามช่องทางต่อ", async () => {
+    const out = await chat("อยากเรียน AI เอง", "ทำแชตบอท", "ขอรายละเอียดคอร์ส");
+    const t = all(out[2]);
+    expect(t).not.toContain("portfolio");
+    expect(t).not.toContain(VOICE.businessType);
+    expect(t).toContain("LINE ChatBot 4 ชม.");
+    expect(t).toMatch(/AI Agentic 4 ชม\. \(ต้องเรียนก่อน\)/);
+    expect(t).toContain("Online 4,500");
+    expect(texts(out[2]).at(-1)).toBe(VOICE.consentSelf);
+    // ราคาทุกตัวต้องมาจาก MASTER
+    for (const f of extractRiskyFacts(t)) expect(allowedMoneyFigures()).toContain(f);
+  });
+  it("ข้อความแรก 'ขอรายละเอียดคอร์สครับ' → รายละเอียดคอร์สเริ่มต้น + ถามงานที่อยากใช้", async () => {
+    const out = await say("ขอรายละเอียดคอร์สครับ");
+    expect(all(out)).toContain("รายละเอียดคอร์สครับ");
+    expect(all(out)).toContain(VOICE.useCase);
+  });
+  it("กลุ่มธุรกิจขอ 'รายละเอียด' เฉย ๆ ยังได้ตัวอย่างงานเหมือนเดิม", async () => {
+    const out = await chat("100 ล้านขึ้นไป", "ขอรายละเอียดหน่อยครับ");
+    expect(all(out[1])).toContain("portfolio");
+  });
+});

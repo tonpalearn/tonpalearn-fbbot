@@ -48,6 +48,7 @@ import {
   roundTwoDraft,
   sanitizeExtracted,
   selfLearnPrice,
+  courseDetailText,
   selfLearnRecommendation,
   slotButtons,
   usableSlots,
@@ -58,7 +59,7 @@ import {
   type QField,
   type QualDraft,
 } from "./qualifier";
-import { coursePriceLine, courseById } from "./courses";
+import { coursePriceLine, courseById, recommendCourses } from "./courses";
 
 type Draft = QualDraft & { contactInfo?: ContactInfo };
 export interface QualCtx {
@@ -307,7 +308,7 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
   }
 
   // ── ข้อความแทรก ──────────────────────────────────────────────────────
-  const inter = detectInterjection(text, pending);
+  const inter = detectInterjection(text, pending, d.segment);
   switch (inter) {
     case "is_bot":
       // ต้องตอบตรงเสมอว่าเป็นระบบตอบอัตโนมัติ แล้วส่งต่อต้นทันที
@@ -391,6 +392,20 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       return multi([{ text: SCRIPT.thinkLater, replies: THINK_BUTTONS }], "qualifier:think_later");
     case "has_it":
       return reAsk(convo, ctx, d, [{ text: SCRIPT.hasIt }], "qualifier:has_it");
+    case "course_detail": {
+      // ยังไม่ได้แนะนำคอร์ส แต่รู้งานที่อยากใช้ → เลือกคอร์สจากงานนั้นก่อน
+      if (!(d.recommended ?? []).length && (d.fields.use_case || d.fields.task)) {
+        d.recommended = recommendCourses(d.fields.use_case ?? d.fields.task ?? "").map((c) => c.id);
+      }
+      const det = courseDetailText(d.recommended ?? []);
+      d.priceShown = true;
+      if (d.segment !== "self_learn" && !d.fields.task) {
+        // ถามคอร์สตั้งแต่ต้น = อยากเรียนเอง
+        d.segment = "self_learn";
+        if (!d.fields.use_case) d.pending = "use_case";
+      }
+      return reAsk(convo, ctx, d, [{ text: det.text }], "qualifier:course_detail");
+    }
     case "can_build":
       // ตอบให้จบก่อน แล้วถามข้อเดิมต่อ (ถ้ารอเลือกเวลาอยู่ ก็เสนอ 2 เวลาเดิมอีกครั้ง)
       return reAsk(convo, ctx, d, [{ text: VOICE.canBuild }], "qualifier:can_build");
