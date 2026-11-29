@@ -16,3 +16,4 @@ coverage
 exports/
 .env.cron
 .env.line
+chat-reviews/
