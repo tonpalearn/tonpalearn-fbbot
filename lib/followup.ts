@@ -56,7 +56,7 @@ export function pickFollowup(
   if (d.segment === "self_learn") {
     return {
       variant: "ngo_self",
-      parts: [{ text: "ถ้าอยากรู้ว่าคอร์สนี้เหมาะกับงานคุณไหม พิมพ์งานที่อยากทำมาได้เลยครับ ผมตอบเอง" }],
+      parts: [{ text: "ไม่ทราบต้องการเรียนเพื่อนำไปใช้งานด้านใดเป็นหลักครับ พิมพ์สั้น ๆ มาได้เลย ผมจะได้แนะนำคอร์สที่ตรงกับงานให้ครับ" }],
     };
   }
   if (d.priceShown) {
@@ -106,7 +106,7 @@ export function pickFollowup(
     variant: "ka_first",
     parts: [
       {
-        text: "ยังไม่ต้องพิมพ์ยาวครับ กดเลือกงานที่อยากให้ AI ช่วยด้านล่างได้เลย",
+        text: "ไม่ทราบอยากให้ AI ช่วยงานด้านไหนก่อนครับ กดเลือกด้านล่างได้เลย ไม่ต้องพิมพ์ครับ",
         replies: d.segment === "small" ? TASK_BUTTONS_SMALL : TASK_BUTTONS,
       },
     ],
