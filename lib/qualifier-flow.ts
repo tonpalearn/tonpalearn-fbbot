@@ -47,6 +47,7 @@ import {
   detectAdEntry,
   roundTwoDraft,
   sanitizeExtracted,
+  isAckOnly,
   selfLearnPrice,
   courseDetailText,
   selfLearnRecommendation,
@@ -475,6 +476,13 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
     d.pending = "use_case";
     await save(convo.id, d);
     return multi([{ text: SCRIPT.selfOpen, replies: USECASE_BUTTONS }], "qualifier:to_self_learn");
+  }
+
+  // ── ตอบรับเฉย ๆ ("สนใจคับ") ตอนรอคำตอบ → ไม่เก็บเป็นคำตอบ ถามข้อเดิมอีกครั้ง (แชทจริง 3 ธ.ค.) ──
+  if (pending && ["task", "pain", "business_type", "use_case"].includes(pending) && isAckOnly(text)) {
+    d.offTopic = (d.offTopic ?? 0) + 1;
+    if (d.offTopic >= 2) return finishQualifier(convo, ctx, d, "ลูกค้าตอบรับแต่ยังไม่บอกงาน", [{ text: VOICE.toHuman }]);
+    return reAsk(convo, ctx, d, [{ text: VOICE.ackNudge }], "qualifier:ack");
   }
 
   // ── สกัดค่าใส่ช่อง ───────────────────────────────────────────────────

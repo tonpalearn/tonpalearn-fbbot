@@ -109,6 +109,7 @@ export const VOICE = {
   consentConfirm: "ได้ครับ ใช้เรื่องนี้เรื่องเดียว อยากให้ลบเมื่อไรบอกได้เลย",
   contactRetry: "ขอเป็นเบอร์ 10 หลัก หรือ LINE ID ครับ",
   offTopic: "ได้ครับ",
+  ackNudge: "ยินดีครับ",
   questionNoted: "ข้อนี้เดี๋ยวผมตอบเองในแชทนี้ครับ",
   selfIntro: "งานแบบนี้ เรียนคอร์สนี้ครับ",
   doneConsult: "ขอบคุณครับ เดี๋ยวผมทักกลับไปนัดเวลาคุยนะครับ",
@@ -194,6 +195,12 @@ export function isGreetingOnly(text: string): boolean {
   if (c === "") return true;
   return /^(สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|hello|hi|สนใจ|สอบถาม|ขอสอบถาม|ขอข้อมูล|ขอรายละเอียดหน่อย|อยากทราบ|ครับ|ค่ะ|คะ|ok|โอเค)(ครับ|ค่ะ|คะ|จ้า|นะ|หน่อย|คับ|ครับผม|ค่า)*$/.test(c) ||
     c.length <= 3;
+}
+
+/** ตอบรับเฉย ๆ ("สนใจคับ" · "ครับ" · "โอเค") — ยังไม่ใช่คำตอบของคำถามที่ถามอยู่ */
+export function isAckOnly(text: string): boolean {
+  const c = normalize(text).replace(/\s+/g, "").replace(/[!.~ๆ😊🙏👍]+/gu, "");
+  return /^(สนใจ|ครับ|ค่ะ|คะ|ok|โอเค|ได้|รับทราบ|ขอบคุณ)(ครับ|ค่ะ|คะ|จ้า|นะ|คับ|ครับผม|ค่า|มาก)*$/i.test(c);
 }
 
 const SLOT_NONE_TITLE = "ไม่สะดวกทั้งคู่";
@@ -500,6 +507,11 @@ export function sanitizeExtracted(
     const val = clip(v);
     if (val === "") continue;
     if (findUnsupportedFacts(val, [customerText]).length > 0) continue;
+    // โมเดลบางครั้งคืนชื่อช่อง/ค่าว่างมาแทนคำตอบ (เช่น "business_type offer null") → ทิ้ง ใช้คำลูกค้าแทน
+    // กติกา: คำภาษาอังกฤษในค่าที่ได้ ต้องเป็นคำที่ลูกค้าพิมพ์มาเองเท่านั้น
+    const lowerCustomer = customerText.toLowerCase();
+    const engWords = val.match(/[A-Za-z_]{3,}/g) ?? [];
+    if (engWords.some((w) => w.includes("_") || !lowerCustomer.includes(w.toLowerCase()))) continue;
     const nums = val.match(/\d[\d,]*/g) ?? [];
     if (nums.some((n) => !customerText.replace(/,/g, "").includes(n.replace(/,/g, "")))) continue;
     out[k as QField] = val;

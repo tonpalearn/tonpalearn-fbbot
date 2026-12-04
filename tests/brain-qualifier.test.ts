@@ -436,3 +436,40 @@ describe("ลูกค้าจริง 23 พ.ย. — 'ขอรายละ�
     expect(all(out[1])).toContain("portfolio");
   });
 });
+
+describe("แชทจริง 3 ธ.ค. — คำตอบรับ/ค่าขยะจากโมเดลต้องไม่ถูกเก็บเป็นคำตอบ", () => {
+  it("กดยอดขายแล้วพิมพ์ 'สนใจครับ' ตาม → ไม่ถือเป็นงาน ถามงานเดิมอีกครั้ง (มีปุ่ม)", async () => {
+    const out = await chat("10–100 ล้าน", "สนใจครับผม");
+    expect(texts(out[1])).toEqual([VOICE.ackNudge, VOICE.taskQSmall]);
+    expect(out[1].kind === "multi" && out[1].parts.some((p) => (p.replies?.length ?? 0) > 0)).toBe(true);
+    expect(all(out[1])).not.toContain(VOICE.pain);
+    const d = state.conversation.lead_draft as { fields: Record<string, string>; pending: string };
+    expect(d.fields.task).toBeUndefined();
+    expect(d.pending).toBe("task");
+  });
+  it("ตอบรับซ้ำ 2 ครั้ง → ส่งต่อต้น ไม่วนถามซ้ำ", async () => {
+    const out = await chat("10–100 ล้าน", "สนใจครับ", "โอเคครับ");
+    expect(out[2].kind).toBe("handoff");
+  });
+  it("ตอบรับแล้วค่อยบอกงาน → เดินต่อปกติ", async () => {
+    const out = await chat("10–100 ล้าน", "สนใจค่ะ", "อยากให้ช่วยสรุปยอดขายรายวัน");
+    expect(texts(out[2])[0]).toMatch(/^เข้าใจครับ /);
+  });
+  it("โมเดลคืนชื่อช่องมาแทนคำตอบ → ทิ้ง แล้วยังถามข้อถัดไปตามลำดับ (ไม่ข้ามไปขอเบอร์)", async () => {
+    extractMock.mockResolvedValue({
+      ...plain,
+      fields: { task: "ทำให้ทีมทำงานเร็วขึ้น", pain: "business_type offer null null logic", business_type: "use_case" },
+    });
+    const out = await chat("ต่ำกว่า 10 ล้าน", "อยากให้ทีมทำงานได้เร็วขึ้น");
+    expect(all(out[1])).not.toContain(VOICE.consentConsult);
+    const d = state.conversation.lead_draft as { fields: Record<string, string>; pending: string };
+    expect(d.fields.pain).toBeUndefined();
+    expect(d.fields.business_type).toBeUndefined();
+    expect(d.pending).toBe("pain");
+  });
+  it("คำอังกฤษที่ลูกค้าพิมพ์เองยังเก็บได้ตามเดิม", () => {
+    expect(Q.sanitizeExtracted({ pain: "เคยใช้ ChatGPT แต่ยังไม่ต่อ Excel" }, "เคยใช้ chatgpt กับ excel")).toEqual({
+      pain: "เคยใช้ ChatGPT แต่ยังไม่ต่อ Excel",
+    });
+  });
+});
