@@ -106,7 +106,7 @@ export function pickFollowup(
     variant: "ka_first",
     parts: [
       {
-        text: "ไม่ทราบอยากให้ AI ช่วยงานด้านไหนก่อนครับ กดเลือกด้านล่างได้เลย ไม่ต้องพิมพ์ครับ",
+        text: "เบื้องต้นสามารถกดเลือกงานที่อยากให้ AI ช่วยด้านล่างได้เลยครับ ถ้ายังไม่ตรงกับที่ต้องการ พิมพ์เล่ามาสั้น ๆ ได้เลยครับ",
         replies: d.segment === "small" ? TASK_BUTTONS_SMALL : TASK_BUTTONS,
       },
     ],
