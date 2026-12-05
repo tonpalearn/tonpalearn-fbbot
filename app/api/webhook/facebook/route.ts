@@ -94,7 +94,11 @@ async function processEvent(pageId: string, event: MessagingEvent): Promise<void
     await handleThreadReturned(pageId, psid);
     return;
   }
-  if (event.take_thread_control) return; // มีคนดึงสายไป บอตเงียบไว้
+  // มีคนดึงสายไป (ต้นพิมพ์ตอบใน Business Suite/Messenger → กล่องข้อความของเพจดึงสายไปเอง) → ห้องนี้ต้นตอบเอง
+  if (event.take_thread_control) {
+    await handleThreadTaken(pageId, psid, event);
+    return;
+  }
 
   const mid = event.message?.mid ?? null;
   const eventKey = mid ?? `${psid}:${event.timestamp ?? Date.now()}:${event.postback?.payload ?? ""}`;
@@ -332,6 +336,27 @@ async function handleEcho(pageId: string, event: MessagingEvent): Promise<void> 
     if (convo.state !== "human_active") {
       await store.updateConversation(convo.id, { state: "human_active", unread_for_admin: false });
       await store.logHandoff(convo.id, "take", "ต้นตอบเองใน Messenger · บอตหยุดอัตโนมัติ", "admin");
+    }
+    await store.markEventDone(eventKey);
+  } catch (err) {
+    await store.markEventDone(eventKey, (err as Error).message);
+    throw err;
+  }
+}
+
+/**
+ * กล่องข้อความของเพจ (หรือแอปอื่น) ดึงสายไปจากบอต = มีคนเข้ามาตอบเองแล้ว
+ * ตั้งห้องเป็น human_active ให้บอตเงียบ แม้ต้นไม่ได้กดปุ่มรับห้องในหน้าแอดมิน
+ */
+async function handleThreadTaken(pageId: string, psid: string, event: MessagingEvent): Promise<void> {
+  const eventKey = `take:${psid}:${event.timestamp ?? Date.now()}`;
+  if (!(await store.claimEvent(eventKey))) return;
+  try {
+    const contactId = await store.upsertContact({ pageId, psid });
+    const convo = await store.getOrCreateConversation(pageId, contactId);
+    if (convo.state !== "human_active") {
+      await store.updateConversation(convo.id, { state: "human_active", unread_for_admin: false });
+      await store.logHandoff(convo.id, "take", "ต้นตอบเองใน Messenger (กล่องข้อความดึงสาย) · บอตหยุดอัตโนมัติ", "admin");
     }
     await store.markEventDone(eventKey);
   } catch (err) {

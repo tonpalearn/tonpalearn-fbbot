@@ -315,6 +315,25 @@ describe("POST — เหตุการณ์ที่ไม่ใช่ข้�
     expect(store.handoffs).toBe(1);
   });
 
+  it("กล่องข้อความของเพจดึงสายไป (ต้นตอบใน Business Suite) → ห้อง human_active โดยไม่ต้องกดปุ่ม", async () => {
+    await post({
+      object: "page",
+      entry: [
+        {
+          id: "PAGE1",
+          messaging: [
+            { sender: { id: "USER1" }, recipient: { id: "PAGE1" }, timestamp: 1700000001000, take_thread_control: { previous_owner_app_id: "APP" } },
+          ],
+        },
+      ],
+    });
+    await settle();
+    expect(store.updates).toContainEqual(expect.objectContaining({ state: "human_active" }));
+    expect(store.handoffs).toBe(1);
+    expect(brainMock).not.toHaveBeenCalled();
+    expect(sent.text).toHaveLength(0);
+  });
+
   it("ส่งรูปมาโดยไม่มีข้อความ → ตอบรับว่าได้รับแล้ว + ส่งต่อต้น (ไม่โยนงานคืนให้พิมพ์ใหม่)", async () => {
     await post({
       object: "page",
