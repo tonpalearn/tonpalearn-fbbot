@@ -91,7 +91,8 @@ describe("กติกาเสียง (BOT-VOICE ข้อ 1)", () => {
   });
   it("ราคาด่าน 5 ใช้คำต้นเป็นค่าเริ่มต้น", () => {
     expect(priceText()).toBe(SCRIPT.price);
-    expect(priceText()).toContain("ประเมินเป็นโปรเจกต์ หลังเห็นขอบเขตงาน");
+    expect(priceText()).toContain("ประเมินเป็น Project หลังคุยรายละเอียดความต้องการ");
+    expect(priceText()).not.toContain("ขึ้นอยู่กับว่าใครเป็นคนลงมือ");
   });
 });
 
@@ -277,5 +278,20 @@ describe("บทเรียนแชทจริง 4 ธ.ค. (ห้องท
     const { agentRelevant } = await import("@/lib/qualifier-flow");
     expect(agentRelevant("ตอบแชทลูกค้า อยากให้ automate")).toBe(false);
     expect(agentRelevant("อยากให้ทุกแผนกค้นคู่มือได้")).toBe(true);
+  });
+});
+
+describe("โจทย์ละเอียดหลายคำถาม (แชทจริง 5 ธ.ค.)", () => {
+  it("ถาม solution + กี่วัน + ราคา + ได้อะไร พร้อมเว็บ → rich brief · ตอบด้วยสำนวนต้น ไม่ยิงเรทราคา", async () => {
+    const { isRichBrief, richBriefReply } = await import("@/lib/qualifier-flow");
+    const msg = "ผมทำธุรกิจบริการสุขภาพ อยากรู้ว่าควรใช้ solution แบบไหน\n1. ใช้เวลาทำกี่วัน\n2. ราคาเท่าไหร่\n3. บริษัทจะได้อะไร\nเว็บ www.example.com";
+    expect(isRichBrief(msg)).toBe(true);
+    const r = richBriefReply(true);
+    expect(r).toContain("ดูเว็บไซต์");
+    expect(r).not.toMatch(/14,000|22,000|ขึ้นอยู่กับว่าใครเป็นคนลงมือ/);
+  });
+  it("ถามราคาสั้น ๆ ไม่ใช่ rich brief", async () => {
+    const { isRichBrief } = await import("@/lib/qualifier-flow");
+    expect(isRichBrief("ราคาเท่าไหร่ครับ")).toBe(false);
   });
 });

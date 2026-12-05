@@ -309,6 +309,17 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
     }
   }
 
+  // ── ลูกค้าเล่าโจทย์ละเอียด + ถามหลายข้อในข้อความเดียว → ต้นตอบเอง ─────────
+  // (แชทจริง 5 ธ.ค.: บริษัท health care ถาม Solution/กี่วัน/ราคา/ได้อะไร → บอตเดิมยิงเรทที่ปรึกษา + ถามข้อเดิมซ้ำ)
+  if (isRichBrief(text)) {
+    if (!d.fields.task) d.fields.task = clip(trimmed, 200);
+    d.questions.push(clip(trimmed, 200));
+    const site = /(https?:\/\/|www\.)\S+|\b[a-z0-9-]+\.(com|co\.th|th|net|org|io)\b/i.test(trimmed);
+    return finishQualifier(convo, ctx, d, "ลูกค้าเล่าโจทย์ละเอียดและถามหลายข้อ (ระยะเวลา/ราคา/สิ่งที่จะได้)", [
+      { text: richBriefReply(site) },
+    ]);
+  }
+
   // ── ข้อความแทรก ──────────────────────────────────────────────────────
   const inter = detectInterjection(text, pending, d.segment);
   switch (inter) {
@@ -616,4 +627,30 @@ export async function finishQualifier(
 /** งานที่ลูกค้าเล่าเกี่ยวกับคลังความรู้/Agent กลางไหม — ใช้ตัดสินว่าจะเล่าเคสคลัง Agent หรือข้าม */
 export function agentRelevant(text: string): boolean {
   return /agent|เอเจน|ความรู้|คู่มือ|หลายแผนก|ทุกแผนก|ข้ามแผนก|เอกสาร|ถามตอบภายใน|ทีม|พนักงาน|ประสิทธิภาพ/i.test(text);
+}
+
+/** ข้อความยาวที่ถามหลายข้อ (มีเลขข้อ หรือมีคำถาม ≥2 เรื่อง เช่น กี่วัน + ราคา + ได้อะไร) */
+export function isRichBrief(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 60) return false;
+  const numbered = (t.match(/(^|\n)\s*\d+[.)]/g) ?? []).length >= 2;
+  const topics = [
+    /กี่วัน|ระยะเวลา|ใช้เวลา|นานแค่ไหน|timeline/i,
+    /ราคา|เท่าไร|เท่าไหร่|งบ|ค่าใช้จ่าย|ค่าบริการ/i,
+    /ได้อะไร|ประโยชน์|ผลลัพธ์|คุ้มไหม|roi/i,
+    /solution|โซลูชัน|แนวทาง|แบบไหน|ควรใช้|ควรทำ/i,
+  ].filter((r) => r.test(t)).length;
+  return numbered || topics >= 2;
+}
+
+/** ตอบรับโจทย์ละเอียดด้วยสำนวนต้น แล้วส่งต่อต้น (ไม่ยิงเรทราคาเปล่า ๆ) */
+export function richBriefReply(hasWebsite: boolean): string {
+  return [
+    "ขอบคุณครับที่เล่ารายละเอียดมาครับ",
+    "ทั้งเรื่องระยะเวลา ราคา และสิ่งที่บริษัทจะได้ จะขึ้นกับว่าจะให้ AI เข้าไปช่วยงานส่วนไหนก่อน",
+    hasWebsite
+      ? "ขอเวลาผมดูเว็บไซต์ก่อน แล้วเข้ามาสรุปแนวทางที่เหมาะให้ในแชทนี้ครับ"
+      : "ขอเวลาผมสักครู่ แล้วเข้ามาสรุปแนวทางที่เหมาะให้ในแชทนี้ครับ",
+    "ถ้าสะดวก คุยรายละเอียดผ่าน Zoom หรือโทรสัก 30 นาทีก็ได้ครับ ขั้นตอนนี้ไม่มีค่าใช้จ่ายครับ",
+  ].join("\n");
 }
