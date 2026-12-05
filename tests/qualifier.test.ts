@@ -261,3 +261,21 @@ describe("คอร์ส — ต้องตรงกับ MASTER ของต
     }
   });
 });
+
+describe("บทเรียนแชทจริง 4 ธ.ค. (ห้องที่ต้นต้องเข้ามาแทรก)", () => {
+  it("ถามแพ็กเกจ/งบ → price_detail (ต้นสรุปเอง) ไม่ใช่ขอเบอร์ซ้ำ", () => {
+    expect(detectInterjection("มีเสนอเป็นแพ็กเกจไหม จะได้รู้งบครับ", "contact")).toBe("price_detail");
+    expect(detectInterjection("งบประมาณเท่าไหร่ครับ", null)).toBe("price_detail");
+  });
+  it("ตอนขอเบอร์ ลูกค้าบอก 'คุยในแชทได้เลย' → decline", () => {
+    expect(detectInterjection("คุยในแชทได้เลยครับ", "contact")).toBe("decline");
+  });
+  it("ประโยคเดียวกันตอนไม่ได้ขอเบอร์ → ไม่ถือว่าปฏิเสธ", () => {
+    expect(detectInterjection("คุยในแชทได้เลยครับ", "pain")).not.toBe("decline");
+  });
+  it("เคสคลัง Agent เล่าเฉพาะงานที่เกี่ยว", async () => {
+    const { agentRelevant } = await import("@/lib/qualifier-flow");
+    expect(agentRelevant("ตอบแชทลูกค้า อยากให้ automate")).toBe(false);
+    expect(agentRelevant("อยากให้ทุกแผนกค้นคู่มือได้")).toBe(true);
+  });
+});

@@ -47,6 +47,7 @@ const store = {
   claimed: [] as string[],
   handoffs: 0,
   savedMessages: [] as Record<string, unknown>[],
+  updates: [] as Record<string, unknown>[],
 };
 vi.mock("@/lib/store", () => ({
   claimEvent: vi.fn(async (key: string) => {
@@ -69,7 +70,9 @@ vi.mock("@/lib/store", () => ({
   saveMessage: vi.fn(async (m: Record<string, unknown>) => {
     store.savedMessages.push(m);
   }),
-  updateConversation: vi.fn(async () => undefined),
+  updateConversation: vi.fn(async (_id: string, patch: Record<string, unknown>) => {
+    store.updates.push(patch);
+  }),
   logHandoff: vi.fn(async () => {
     store.handoffs += 1;
   }),
@@ -138,6 +141,7 @@ beforeEach(() => {
   store.claimed = [];
   store.handoffs = 0;
   store.savedMessages = [];
+  store.updates = [];
   sent.text = [];
   sent.quickReplies = 0;
   sent.actions = [];
@@ -244,6 +248,71 @@ describe("POST — เหตุการณ์ที่ไม่ใช่ข้�
     await settle();
     expect(brainMock).not.toHaveBeenCalled();
     expect(sent.text).toHaveLength(0);
+  });
+
+  const echo = (mid: string, extra: Record<string, unknown> = {}, channel: "messaging" | "standby" = "messaging") => ({
+    object: "page",
+    entry: [
+      {
+        id: "PAGE1",
+        [channel]: [
+          { sender: { id: "PAGE1" }, recipient: { id: "USER1" }, message: { mid, text: "ต้นพิมพ์เอง", is_echo: true, ...extra } },
+        ],
+      },
+    ],
+  });
+  const withUserBefore = async () => {
+    const storeMod = await import("@/lib/store");
+    vi.mocked(storeMod.getOrCreateConversation).mockResolvedValueOnce({
+      id: "conv-1",
+      page_id: "PAGE1",
+      contact_id: "contact-1",
+      state: "bot_active",
+      lead_step: null,
+      lead_draft: {},
+      last_user_message_at: "2026-12-05T01:00:00Z",
+    } as never);
+  };
+
+  it("echo ของบอตเอง (มีป้าย tplbot) → ไม่เปลี่ยนสถานะ", async () => {
+    await post(echo("echo-bot", { metadata: "tplbot" }));
+    await settle();
+    expect(store.updates).toHaveLength(0);
+    expect(store.handoffs).toBe(0);
+  });
+
+  it("ต้นพิมพ์ตอบเองใน Messenger (echo ไม่มีป้าย) → ห้องเป็น human_active + บันทึกข้อความต้น + บอตไม่ตอบ", async () => {
+    await withUserBefore();
+    await post(echo("echo-ton"));
+    await settle();
+    expect(store.updates).toContainEqual(expect.objectContaining({ state: "human_active" }));
+    expect(store.handoffs).toBe(1);
+    expect(store.savedMessages).toContainEqual(expect.objectContaining({ sender: "admin", content: "ต้นพิมพ์เอง" }));
+    expect(brainMock).not.toHaveBeenCalled();
+    expect(sent.text).toHaveLength(0);
+  });
+
+  it("echo ที่มาทาง standby ก็นับว่าต้นตอบเอง", async () => {
+    await withUserBefore();
+    await post(echo("echo-standby", {}, "standby"));
+    await settle();
+    expect(store.updates).toContainEqual(expect.objectContaining({ state: "human_active" }));
+  });
+
+  it("echo ก่อนลูกค้าเคยพิมพ์ (ข้อความทักทายอัตโนมัติของแอด) → ไม่นับว่าคนเข้ามา", async () => {
+    await post(echo("echo-greeting", { app_id: 123 }));
+    await settle();
+    expect(store.updates).toHaveLength(0);
+    expect(store.handoffs).toBe(0);
+  });
+
+  it("echo เดิมส่งซ้ำ → บันทึกครั้งเดียว", async () => {
+    await withUserBefore();
+    await post(echo("echo-dup"));
+    await settle();
+    await post(echo("echo-dup"));
+    await settle();
+    expect(store.handoffs).toBe(1);
   });
 
   it("ส่งรูปมาโดยไม่มีข้อความ → ตอบรับว่าได้รับแล้ว + ส่งต่อต้น (ไม่โยนงานคืนให้พิมพ์ใหม่)", async () => {

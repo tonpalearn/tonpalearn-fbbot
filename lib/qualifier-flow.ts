@@ -203,7 +203,8 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
         "qualifier:invite",
       );
     }
-    lead = [...lead, { text: c.text }];
+    // เคสที่ไม่เกี่ยวกับงานที่ลูกค้าเล่า (คลัง Agent ให้ลูกค้าที่อยากตอบแชทอัตโนมัติ) = ข้ามดีกว่าเล่าผิดเรื่อง
+    if (c.key !== "agent" || agentRelevant(`${d.fields.task ?? ""} ${d.fields.pain ?? ""}`)) lead = [...lead, { text: c.text }];
   }
 
   if (!d.meetingOffered && !d.fields.slot && slots.length === 2) {
@@ -610,4 +611,9 @@ export async function finishQualifier(
     reason: `โฟลว์คัดลูกค้า: ${reason}`,
     summary,
   };
+}
+
+/** งานที่ลูกค้าเล่าเกี่ยวกับคลังความรู้/Agent กลางไหม — ใช้ตัดสินว่าจะเล่าเคสคลัง Agent หรือข้าม */
+export function agentRelevant(text: string): boolean {
+  return /agent|เอเจน|ความรู้|คู่มือ|หลายแผนก|ทุกแผนก|ข้ามแผนก|เอกสาร|ถามตอบภายใน|ทีม|พนักงาน|ประสิทธิภาพ/i.test(text);
 }

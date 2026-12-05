@@ -10,7 +10,7 @@
 import { after } from "next/server";
 import { env } from "@/lib/env";
 import { handoffAlert, notifyOwner } from "@/lib/notify";
-import { verifySignature, sendText, sendQuickReplies, sendSenderAction, passThreadControl } from "@/lib/facebook";
+import { BOT_METADATA, verifySignature, sendText, sendQuickReplies, sendSenderAction, passThreadControl } from "@/lib/facebook";
 import { handleAttachment, handleIncoming, type BotAction } from "@/lib/brain";
 import type { OutPart } from "@/lib/qualifier";
 import * as store from "@/lib/store";
@@ -67,7 +67,8 @@ export async function POST(req: Request) {
       // ต้องบันทึกไว้ให้แอดมินเห็น ไม่งั้นข้อความช่วงสำคัญที่สุดจะหายเงียบ ๆ
       for (const event of entry.standby ?? []) {
         try {
-          await recordStandbyEvent(entry.id, event);
+          if (event.message?.is_echo) await handleEcho(entry.id, event);
+          else await recordStandbyEvent(entry.id, event);
         } catch (err) {
           console.error("[webhook] บันทึกข้อความช่วงคนถือสายไม่สำเร็จ:", (err as Error).message);
         }
@@ -82,8 +83,11 @@ async function processEvent(pageId: string, event: MessagingEvent): Promise<void
   const psid = event.sender?.id;
   if (!psid) return;
 
-  // เสียงสะท้อนจากข้อความที่เพจส่งเอง — บันทึกไว้เฉย ๆ ไม่ต้องตอบ
-  if (event.message?.is_echo) return;
+  // เสียงสะท้อนจากข้อความที่เพจส่ง — ถ้าไม่ใช่ของบอต แปลว่าต้นพิมพ์ตอบเอง
+  if (event.message?.is_echo) {
+    await handleEcho(pageId, event);
+    return;
+  }
 
   // Facebook คืนสายกลับมาให้บอต
   if (event.pass_thread_control) {
@@ -290,6 +294,52 @@ async function recordStandbyEvent(pageId: string, event: MessagingEvent): Promis
   await store.markEventDone(eventKey);
 }
 
+/**
+ * echo = ข้อความที่ "เพจ" ส่งออกไป Facebook ส่งคืนมาให้ดู
+ * - มีป้าย BOT_METADATA → บอตหรือหน้าแอดมินของเราส่งเอง → ไม่ต้องทำอะไร
+ * - ไม่มีป้าย และห้องนี้ลูกค้าเคยพิมพ์มาแล้ว → ต้นพิมพ์ตอบเองใน Messenger/Business Suite
+ *   → เปลี่ยนห้องเป็น human_active (บอตเงียบ) + บันทึกข้อความของต้นไว้ในประวัติ
+ * - ไม่มีป้าย แต่ลูกค้ายังไม่เคยพิมพ์ (เช่น ข้อความทักทายอัตโนมัติของแอด) → ไม่ถือว่าคนเข้ามา
+ */
+async function handleEcho(pageId: string, event: MessagingEvent): Promise<void> {
+  const msg = event.message;
+  if (!msg?.is_echo) return;
+  if (msg.metadata === BOT_METADATA) return;
+  const psid = event.recipient?.id;
+  if (!psid || psid === pageId) return;
+
+  const mid = msg.mid ?? null;
+  const eventKey = mid ? `echo:${mid}` : `echo:${psid}:${event.timestamp ?? Date.now()}`;
+  if (!(await store.claimEvent(eventKey))) return;
+
+  try {
+    const contactId = await store.upsertContact({ pageId, psid });
+    const convo = await store.getOrCreateConversation(pageId, contactId);
+    if (!convo.last_user_message_at) {
+      await store.markEventDone(eventKey, `echo ก่อนลูกค้าพิมพ์ (app ${msg.app_id ?? "-"}) ไม่นับเป็นคนตอบ`);
+      return;
+    }
+    await store.saveMessage({
+      conversationId: convo.id,
+      pageId,
+      mid,
+      direction: "out",
+      sender: "admin",
+      content: msg.text ?? (msg.attachments?.length ? "(ส่งไฟล์แนบ)" : ""),
+      attachments: msg.attachments ?? null,
+      answerSource: "admin:messenger",
+    });
+    if (convo.state !== "human_active") {
+      await store.updateConversation(convo.id, { state: "human_active", unread_for_admin: false });
+      await store.logHandoff(convo.id, "take", "ต้นตอบเองใน Messenger · บอตหยุดอัตโนมัติ", "admin");
+    }
+    await store.markEventDone(eventKey);
+  } catch (err) {
+    await store.markEventDone(eventKey, (err as Error).message);
+    throw err;
+  }
+}
+
 /** แอดมินคืนสายกลับมาแล้ว — ให้บอตกลับมาทำงาน */
 async function handleThreadReturned(pageId: string, psid: string): Promise<void> {
   const contactId = await store.upsertContact({ pageId, psid });
@@ -312,6 +362,10 @@ interface MessagingEvent {
     mid?: string;
     text?: string;
     is_echo?: boolean;
+    /** ป้ายที่ผู้ส่งแนบไว้ (มีเฉพาะ echo) — ของบอตคือ BOT_METADATA */
+    metadata?: string;
+    /** แอปที่ส่งข้อความนี้ (มีเฉพาะ echo) */
+    app_id?: number | string;
     quick_reply?: { payload: string };
     attachments?: { type: string; payload?: unknown }[];
   };

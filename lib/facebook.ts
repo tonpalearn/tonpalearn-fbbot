@@ -8,6 +8,12 @@ import { env } from "./env";
 /** แอปไอดีของ Page Inbox — ใช้ตอนโอนสายให้คนจริงตอบใน Meta Business Suite */
 export const PAGE_INBOX_APP_ID = "263902037430900";
 
+/**
+ * ป้ายที่แปะไปกับทุกข้อความที่ระบบนี้ส่ง (Facebook ส่งคืนมาใน message.metadata ของ echo)
+ * echo ที่ไม่มีป้ายนี้ = คนพิมพ์เองใน Messenger / Business Suite → บอตต้องหยุดคุยห้องนั้น
+ */
+export const BOT_METADATA = "tplbot";
+
 const graphBase = () => `${env.fb.graphBaseUrl()}/${env.fb.graphVersion()}`;
 
 /**
@@ -59,7 +65,7 @@ export async function sendText(
       recipient: { id: recipientId },
       messaging_type: opts.tag ? "MESSAGE_TAG" : "RESPONSE",
       ...(opts.tag ? { tag: opts.tag } : {}),
-      message: { text: chunk },
+      message: { text: chunk, metadata: BOT_METADATA },
     });
   }
 }
@@ -75,6 +81,7 @@ export async function sendQuickReplies(
     messaging_type: "RESPONSE",
     message: {
       text: text.slice(0, 2000),
+      metadata: BOT_METADATA,
       quick_replies: replies.slice(0, 13).map((r) => ({
         content_type: "text",
         title: r.title.slice(0, 20),

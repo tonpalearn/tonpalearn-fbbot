@@ -118,7 +118,7 @@ export const VOICE = {
   toHuman: "ข้อนี้ขออนุญาตให้ผมตอบเองนะครับ เดี๋ยวเข้ามาคุยต่อในแชทนี้ครับ",
   appointmentNoSlot: "ยินดีครับ เดี๋ยวผมเข้ามาเสนอเวลาในแชทนี้นะครับ",
   negotiateTail: "เดี๋ยวผมเข้ามาคุยต่อในแชทนี้ครับ",
-  priceDetail: "ราคาละเอียดต้องเห็นขอบเขตงานก่อนครับ เดี๋ยวผมเข้ามาคุยต่อในแชทนี้",
+  priceDetail: "ค่าบริการจะคิดตาม Scope ของงานครับ ขอเวลาสักครู่ เดี๋ยวผมเข้ามาสรุปแพ็กเกจให้ในแชทนี้ครับ",
   // 3.2 ตัวอย่าง/อ้างอิง
   detailsUnknown:
     "ขอทราบลักษณะธุรกิจได้ไหมครับ จะพอแนะนำได้ว่าตัวอย่างของการ implement จะเข้าไปช่วยงานอะไร แล้วเห็นผลยังไงครับ\nภาพรวมผลงานที่ผ่านมาอยู่ที่ tonpalearn.com/portfolio ครับ",
@@ -416,6 +416,8 @@ export function detectInterjection(text: string, pending: Pending | null, segmen
   if (/ติดต่อลูกค้าเก่า|ขอเบอร์ลูกค้า|คุยกับลูกค้า(เก่า|ที่เคยทำ)|ขอคุยกับลูกค้า/.test(c)) return "old_customer";
 
   const personal = pending === "contact";
+  // "คุยทางนี้ได้เลย" ตอนขอเบอร์ = ไม่ให้ช่องทาง แต่ยังคุยต่อ (แชทจริง 4 ธ.ค. — เดิมบอตขอเบอร์ซ้ำ)
+  if (personal && /คุยทางนี้|คุยตรงนี้|คุยในแชท|ทางแชท|ในแชทนี้|แชทนี้ได้|ทางนี้ได้/.test(c)) return "decline";
   if (/ไม่ให้เบอร์|ไม่สะดวกให้|ขอไม่ให้|ไม่ขอให้|ขอไม่ตอบ|ไม่ขอตอบ|ไม่สะดวกบอก|ขอข้าม|ข้ามไป|ยังไม่อยากให้/.test(c)) return "decline";
   if (isDecline(t) && (personal || c.length <= 20)) return "decline";
 
@@ -429,10 +431,12 @@ export function detectInterjection(text: string, pending: Pending | null, segmen
   if ((courseWord && detailWord) || (segment === "self_learn" && /รายละเอียด|ราบละเอียด|ข้อมูล|เนื้อหา|สอนอะไร|เรียนอะไร/.test(c)))
     return "course_detail";
 
-  const priceWord = /ราคา|เท่าไร|เท่าไหร่|กี่บาท|ค่าใช้จ่าย|ค่าบริการ|ค่าเรียน|ค่าคอร์ส/.test(c);
+  const priceWord = /ราคา|เท่าไร|เท่าไหร่|กี่บาท|ค่าใช้จ่าย|ค่าบริการ|ค่าเรียน|ค่าคอร์ส|แพคเกจ|แพ็กเกจ|แพ็คเกจ|package|งบ/.test(c);
   const asking = /เท่าไร|เท่าไหร่|กี่บาท|ไหม|มั้ย|ยังไง|อย่างไร|เริ่ม|ประมาณ|คิดยังไง|\?|ขอ/.test(c);
   if (/ใบเสนอราคา|quotation|ใบquote/.test(c)) return "price_detail";
   if (priceWord && asking) {
+    // ถามแพ็กเกจ/งบ = อยากเห็นราคางานจริง → ต้นสรุปเอง (แชทจริง 4 ธ.ค.: "มีเสนอเป็นแพคเกจไหม จะได้รู้งบ")
+    if (/แพคเกจ|แพ็กเกจ|แพ็คเกจ|package|งบ/.test(c)) return "price_detail";
     if (/ทำระบบ|โปรเจกต์|โปรเจค|project|ทั้งระบบ|ราคาละเอียด|แยกรายการ/.test(c)) return "price_detail";
     return "price";
   }
