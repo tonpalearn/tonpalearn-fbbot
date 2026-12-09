@@ -7,6 +7,7 @@
  *   กลุ่มอยากเรียนเอง: งานที่อยากใช้ (ปุ่ม) → แนะนำคอร์ส → เบอร์/LINE → ส่งต่อต้น
  * กติกาคำถามค้าง: ลูกค้าถามอะไร (ตัวอย่าง · SI · ภาพรวม · วิธีทำ · ราคา) ตอบให้จบก่อน แล้วค่อยถามข้อเดิมต่อ
  */
+import { buildTieIn, starterCourseDetailParts } from "./course-details";
 import { env } from "./env";
 import { extractQualifierFields } from "./ai";
 import { notifyOwner } from "./notify";
@@ -434,7 +435,15 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
         d.segment = "self_learn";
         if (!d.fields.use_case) d.pending = "use_case";
       }
-      return reAsk(convo, ctx, d, [{ text: det.text }], "qualifier:course_detail");
+      // ขอรายละเอียดคอร์สเริ่มต้น → 2 ชม. / 4 ชม. แบบละเอียด + ต่อยอดเว็บ/แอปด้วย Claude Code (ต้นสั่ง 9 ธ.ค. 69)
+      const rec = d.recommended ?? [];
+      const starter = rec.length === 0 || rec.every((id) => id === "01" || id === "02");
+      if (starter) {
+        if (!rec.length) d.recommended = ["01", "02"];
+        return reAsk(convo, ctx, d, starterCourseDetailParts().map((text) => ({ text })), "qualifier:course_detail");
+      }
+      const tie = rec.some((id) => id === "08" || id === "09") ? [] : [{ text: buildTieIn() }];
+      return reAsk(convo, ctx, d, [{ text: det.text }, ...tie], "qualifier:course_detail");
     }
     case "can_build":
       // ตอบให้จบก่อน แล้วถามข้อเดิมต่อ (ถ้ารอเลือกเวลาอยู่ ก็เสนอ 2 เวลาเดิมอีกครั้ง)

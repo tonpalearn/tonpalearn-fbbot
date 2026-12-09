@@ -432,7 +432,8 @@ describe("ลูกค้าจริง 23 พ.ย. — 'ขอรายละ�
   });
   it("ข้อความแรก 'ขอรายละเอียดคอร์สครับ' → รายละเอียดคอร์สเริ่มต้น + ถามงานที่อยากใช้", async () => {
     const out = await say("ขอรายละเอียดคอร์สครับ");
-    expect(all(out)).toContain("รายละเอียดคอร์สครับ");
+    expect(all(out)).toContain("รายละเอียด 2 คอร์สเริ่มต้นครับ");
+    expect(all(out)).toContain("ต่อยอดเรียน Claude Code");
     expect(all(out)).toContain(VOICE.useCase);
   });
   it("กลุ่มธุรกิจขอ 'รายละเอียด' เฉย ๆ ยังได้ตัวอย่างงานเหมือนเดิม", async () => {
@@ -492,5 +493,19 @@ describe("9 ธ.ค. 69 — คนอยากเรียนเห็นคอ�
     const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสี", "0812345678");
     expect(out[4].kind).toBe("handoff");
     expect(state.savedLeads[0]).toMatchObject({ phone: "0812345678" });
+  });
+});
+
+describe("9 ธ.ค. 69 — คนอยากเรียนขอรายละเอียด → 2 ชม./4 ชม. + ต่อยอดเว็บ/แอปด้วย Claude Code", () => {
+  it("กดอยากเรียน → 'ขอรายละเอียดหน่อย' → 3 ข้อความ + ถาม Online/Onsite ต่อ · ราคามาจาก MASTER", async () => {
+    const out = await chat("อยากเรียน AI เอง", "ขอรายละเอียดหน่อยครับ");
+    const t = texts(out[1]);
+    expect(t[0]).toContain("AI Basic · 2 ชม.");
+    expect(t[1]).toContain("AI Agentic · 4 ชม.");
+    expect(t[2]).toContain("ต่อยอดเรียน Claude Code");
+    expect(t[2]).toContain("Web Builder 4 ชม.");
+    expect(t[2]).toContain("App Builder 4 ชม.");
+    expect(t.at(-1)).toBe(VOICE.format);
+    for (const f of extractRiskyFacts(all(out[1]))) expect(allowedMoneyFigures()).toContain(f);
   });
 });
