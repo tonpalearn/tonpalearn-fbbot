@@ -40,8 +40,15 @@ const chatLink = (conversationId: string) => {
 };
 
 /** มีคนใหม่ทักเพจ — เตือนให้ต้นเข้าไปดู (1 ครั้งต่อคน) */
-export function newChatAlert(name: string | null, firstText: string, conversationId: string): string {
+export function newChatAlert(
+  name: string | null,
+  firstText: string,
+  conversationId: string,
+  hot: string | null = null,
+): string {
   return [
+    // ลูกค้ารายใหญ่ (9 ธ.ค. 69: 3 รายที่ได้คุยจริงมาจากต้นตอบเองทั้งหมด) → เตือนให้ต้นเข้าไปตอบเองเร็ว ๆ
+    hot && `🔥 ${hot} — แนะนำต้นเข้าไปตอบเองภายใน 1 ชม.`,
     `🔔 มีคนทักเพจใหม่: ${name ?? "ยังไม่ทราบชื่อ"}`,
     `ข้อความแรก: ${clip(firstText, 120) || "(กดปุ่ม/ส่งไฟล์)"}`,
     "บอตกำลังคุยต่อให้",

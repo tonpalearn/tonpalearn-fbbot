@@ -40,8 +40,8 @@ describe("eligibility — ส่งได้เฉพาะในกรอบ 24
   it("เงียบ 23 ชม. 45 นาที (เหลือไม่ถึงขอบเผื่อ 30 นาที) → ไม่ส่ง", () => {
     expect(eligibility(cand({}, 23.75), NOW, false).ok).toBe(false);
   });
-  it("เงียบ 2 ชม. → ยังไม่ส่ง", () => {
-    expect(eligibility(cand({}, 2), NOW, false)).toMatchObject({ ok: false, why: "ยังเงียบไม่ครบ" });
+  it("เงียบ 1 ชม. → ยังไม่ส่ง (ค่าเริ่ม 2 ชม.)", () => {
+    expect(eligibility(cand({}, 1), NOW, false)).toMatchObject({ ok: false, why: "ยังเงียบไม่ครบ" });
   });
   it("ส่งไปแล้ว → ไม่ส่งซ้ำ", () => {
     expect(eligibility(cand({ followup_sent_at: NOW.toISOString() }), NOW, false).ok).toBe(false);
@@ -60,8 +60,9 @@ describe("eligibility — ส่งได้เฉพาะในกรอบ 24
   it("ไม่ใช่ห้องจากโฟลว์แอด → ไม่ส่ง", () => {
     expect(eligibility(cand({ lead_draft: { interest_seed: "x" } }), NOW, false).ok).toBe(false);
   });
-  it("ช่วงห้ามส่ง 21:00–08:30 เวลาไทย", () => {
-    expect(inQuietHours(new Date("2026-11-19T14:30:00Z"))).toBe(true); // 21:30
+  it("ช่วงห้ามส่ง 22:00–08:30 เวลาไทย", () => {
+    expect(inQuietHours(new Date("2026-11-19T14:30:00Z"))).toBe(false); // 21:30 ยังส่งได้
+    expect(inQuietHours(new Date("2026-11-19T15:30:00Z"))).toBe(true); // 22:30
     expect(inQuietHours(new Date("2026-11-19T01:00:00Z"))).toBe(true); // 08:00
     expect(inQuietHours(new Date("2026-11-19T01:30:00Z"))).toBe(false); // 08:30
     expect(eligibility(cand({}, 5), new Date("2026-11-19T15:00:00Z"), false).ok).toBe(false);

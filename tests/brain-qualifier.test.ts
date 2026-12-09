@@ -117,9 +117,9 @@ beforeEach(() => {
 
 describe("4 ปุ่มยอดขาย → ด่าน 1 ตาม BOT-VOICE (มีปุ่ม)", () => {
   it.each([
-    ["100 ล้านขึ้นไป", VOICE.taskQ],
-    ["10–100 ล้าน", VOICE.taskQ],
-    ["ต่ำกว่า 10 ล้าน", VOICE.taskQ], // บทเรียนแชทสด: ไม่บอกราคาก่อนลูกค้าถาม
+    ["100 ล้านขึ้นไป", VOICE.taskQBigOpen],
+    ["10–100 ล้าน", VOICE.taskQBigOpen],
+    ["ต่ำกว่า 10 ล้าน", VOICE.taskQSmallOpen], // บทเรียนแชทสด: ไม่บอกราคาก่อนลูกค้าถาม
     ["อยากเรียน AI เอง", SCRIPT.selfOpen],
   ])("%s", async (button, first) => {
     const out = await say(button);
@@ -137,6 +137,7 @@ describe("กลุ่ม 10M+ ถาม 4 ข้อ → ส่งต่อต�
       "งานในโรงงาน",
       "ทีมบัญชีต้องรวมยอดจาก Excel หลายไฟล์ทุกสิ้นเดือน",
       "โรงงานผลิตอาหารแช่แข็ง",
+      "วันธรรมดา ช่วงเย็น",
       "081-234-5678",
     );
     expect(texts(out[1])).toEqual([painQuestion("งานในโรงงาน", false)]);
@@ -144,9 +145,11 @@ describe("กลุ่ม 10M+ ถาม 4 ข้อ → ส่งต่อต�
     expect(texts(out[2])).toEqual([VOICE.businessType]);
     expect(texts(out[3])[0]).toContain("ที่ใกล้สุดที่ผมมีคือโรงสีครับ คนละอุตสาหกรรมกัน");
     expect(texts(out[3])[0]).not.toMatch(/^มีครับ/); // ไม่มีใครถาม ห้ามตอบ "มีครับ"
-    expect(texts(out[3])[1]).toBe(VOICE.consentConsult);
-    expect(out[4]).toMatchObject({ kind: "handoff", text: VOICE.doneConsult });
-    expect(texts(out[4])[0]).toBe(VOICE.consentConfirm);
+    // ยังไม่มีช่องนัด → ถามช่วงเวลาที่สะดวกให้ติดต่อกลับ (ต้นสั่ง 9 ธ.ค. 69) แล้วค่อยขอเบอร์
+    expect(texts(out[3])[1]).toBe(VOICE.askPrefTime);
+    expect(texts(out[4])).toEqual([VOICE.consentConsult]);
+    expect(out[5]).toMatchObject({ kind: "handoff", text: "ขอบคุณครับ เดี๋ยวผมติดต่อกลับไปช่วงวันธรรมดา ช่วงเย็นนะครับ" });
+    expect(texts(out[5])[0]).toBe(VOICE.consentConfirm);
     // ไม่ถามชื่อ ไม่ถามขนาดทีม ไม่ถามตัดสินใจ/อยากเห็นผล
     expect(out.map(all).join("\n")).not.toMatch(/ชื่อ|กี่คน|ตัดสินใจ|อยากเห็นผล/);
 
@@ -155,6 +158,7 @@ describe("กลุ่ม 10M+ ถาม 4 ข้อ → ส่งต่อต�
     expect(lead.consentAt).toBeTruthy();
     const summary = notifyMock.mock.calls[0][0];
     expect(summary).toContain("ชื่อในโปรไฟล์: สมมติ ทดสอบ");
+    expect(summary).toContain("สะดวกให้ติดต่อกลับ: วันธรรมดา ช่วงเย็น");
     expect(summary).toContain("ร่างตามรอบ 2");
     // ปัญหายาวเกิน 40 ตัว → ใช้คำงานที่ลูกค้าเลือกแทน ต้นกดส่งได้เลย
     expect(summary).toContain('ยังสนใจเรื่อง "งานในโรงงาน" อยู่ไหมครับ');
@@ -207,7 +211,7 @@ describe("(b) เจ้าของโรงงานถามตัวอย่
   it("ตัวอย่าง (ไม่มีช่องเวลาว่าง) → เคส + ไม่เปิดชื่อ + 'เดี๋ยวผมเข้ามาเสนอเวลา' แล้วส่งต่อ", async () => {
     const out = await chat("100 ล้านขึ้นไป", "ขอดูผลงานหน่อยครับ", "บริษัทประกันชีวิต");
     expect(out[2].kind).toBe("handoff");
-    expect(texts(out[2])).toEqual([`${CASES.insurance.text}\n${VOICE.casePrivacy}`, expect.stringContaining("เดี๋ยวผมเข้ามาเสนอเวลาในแชทนี้")]);
+    expect(texts(out[2])).toEqual([`${CASES.insurance.text}\n${VOICE.casePrivacy}`, expect.stringContaining(VOICE.askPrefTime)]);
     expect(all(out[2])).toContain(FREE_CALL_LINE);
   });
 });
@@ -276,8 +280,8 @@ describe("ราคา · ขอนัด · ปฏิเสธเบอร์ �
   });
 
   it("ปฏิเสธให้เบอร์ → ไม่ตื๊อ ไม่ลงเวลายินยอม ส่งต่อ", async () => {
-    const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสี", "ยังไม่อยากให้ครับ");
-    expect(out[4]).toMatchObject({ kind: "handoff", text: VOICE.declinedContact });
+    const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสี", "เสาร์–อาทิตย์", "ยังไม่อยากให้ครับ");
+    expect(out[5]).toMatchObject({ kind: "handoff", text: VOICE.declinedContact });
     expect(state.savedLeads[0]).toMatchObject({ phone: null, lineId: null, consentAt: null });
   });
 
@@ -295,7 +299,7 @@ describe("รั้วกันโมเดลแต่ง", () => {
       ...plain,
       fields: { task: "แพ็กเกจ 9,900 บาท", pain: "ลด 30% ภายใน 15 ธันวาคม", reply: "ราคาพิเศษ 5,000 บาท" } as Record<string, string>,
     });
-    const out = await chat("100 ล้านขึ้นไป", "ตอบแชทลูกค้า", "ตอบแชทซ้ำทุกวัน", "ร้านกาแฟ", "ไม่สะดวกครับ");
+    const out = await chat("100 ล้านขึ้นไป", "ตอบแชทลูกค้า", "ตอบแชทซ้ำทุกวัน", "ร้านกาแฟ", "เสาร์–อาทิตย์", "ไม่สะดวกครับ");
     const allowed = allowedMoneyFigures();
     for (const a of out) {
       for (const f of extractRiskyFacts(all(a))) expect(allowed).toContain(f);
@@ -348,7 +352,7 @@ describe("ทักเข้ามาเอง ไม่ได้กดปุ่
       "100 ล้านขึ้นไป",
       "อยากเรียน AI เอง",
     ]);
-    expect(texts(out[1])).toEqual([VOICE.taskQ]);
+    expect(texts(out[1])).toEqual([VOICE.taskQBigOpen]);
     expect(state.conversation.state).toBe("collecting_lead");
   });
 
@@ -374,7 +378,7 @@ describe("ทักเข้ามาเอง ไม่ได้กดปุ่
 
   it("ทักทาย แล้วพิมพ์ยอดขายเอง", async () => {
     const out = await chat("สนใจครับ", "ประมาณ 50 ล้าน");
-    expect(texts(out[1])).toEqual([VOICE.taskQ]);
+    expect(texts(out[1])).toEqual([VOICE.taskQBigOpen]);
   });
 
   it("ทักทาย แล้วเล่างานแทนการตอบยอดขาย → ถือเป็นงาน แล้วถามต่อ", async () => {
@@ -471,5 +475,22 @@ describe("แชทจริง 3 ธ.ค. — คำตอบรับ/ค่�
     expect(Q.sanitizeExtracted({ pain: "เคยใช้ ChatGPT แต่ยังไม่ต่อ Excel" }, "เคยใช้ chatgpt กับ excel")).toEqual({
       pain: "เคยใช้ ChatGPT แต่ยังไม่ต่อ Excel",
     });
+  });
+});
+
+describe("9 ธ.ค. 69 — คนอยากเรียนเห็นคอร์ส+ราคาเลย · ไม่มีช่องนัดถามเวลาสะดวก", () => {
+  it("กด 'อยากเรียน AI เอง' → คอร์สเริ่มต้น 2 คอร์ส + ราคา MASTER + ปุ่ม Online/Onsite → Online → ขอช่องทาง", async () => {
+    const out = await chat("อยากเรียน AI เอง", "Online");
+    const t0 = all(out[0]);
+    expect(t0).toContain("AI Basic 2 ชม.");
+    expect(t0).toContain("AI Agentic 4 ชม.");
+    for (const f of extractRiskyFacts(t0)) expect(allowedMoneyFigures()).toContain(f);
+    expect(texts(out[1]).at(-1)).toBe(VOICE.consentSelf);
+    expect(all(out[1])).not.toContain("AI Basic 2 ชม."); // ไม่ส่งราคาซ้ำ
+  });
+  it("ตอนถามช่วงเวลา ลูกค้าส่งเบอร์มาเลย → รับเป็นช่องทาง แล้วส่งต่อ", async () => {
+    const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสี", "0812345678");
+    expect(out[4].kind).toBe("handoff");
+    expect(state.savedLeads[0]).toMatchObject({ phone: "0812345678" });
   });
 });

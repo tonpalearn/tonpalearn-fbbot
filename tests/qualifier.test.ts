@@ -56,7 +56,7 @@ describe("detectAdEntry — ปุ่มยอดขายจริง", () => {
 describe("ด่าน 1 ตาม BOT-VOICE: คำถามแรกแบบมีปุ่ม", () => {
   it("กลุ่ม 10M+ ถามงานก่อน พร้อม 5 ปุ่ม · ไม่ถามขนาดทีม", () => {
     const o = openingParts({ segment: "big", button: "x", revenueBand: null });
-    expect(o.parts).toEqual([{ text: VOICE.taskQ, replies: TASK_BUTTONS }]);
+    expect(o.parts).toEqual([{ text: VOICE.taskQBigOpen, replies: TASK_BUTTONS }]);
     expect(o.pending).toBe("task");
     expect(JSON.stringify(o)).not.toMatch(/กี่คน/);
   });

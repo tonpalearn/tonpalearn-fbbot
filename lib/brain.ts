@@ -108,7 +108,9 @@ export async function handleIncoming(msg: IncomingMessage): Promise<BotAction> {
   const firstContact = history.length <= 1;
   if (firstContact) {
     try {
-      await notifyOwner(newChatAlert(profile.name, msg.text ?? "", convo.id));
+      const band = detectAdEntry(msg.text ?? "")?.revenueBand ?? null;
+      const hot = band === "100M+" ? "ลูกค้ายอดขาย 100 ล้านขึ้นไป" : null;
+      await notifyOwner(newChatAlert(profile.name, msg.text ?? "", convo.id, hot));
     } catch {
       // แจ้งเตือนล้ม ห้ามทำให้การตอบลูกค้าล้ม
     }

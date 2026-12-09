@@ -3,9 +3,9 @@
  *
  * กติกา (บังคับด้วยโค้ด):
  *  - เฉพาะห้องที่ยังอยู่ในโฟลว์คัดลูกค้าจากแอด (collecting_lead + flow=qualifier) และบอตพูดเป็นคนสุดท้าย
- *  - ลูกค้าเงียบครบ FOLLOWUP_AFTER_HOURS (ค่าเริ่ม 4 ชม.)
+ *  - ลูกค้าเงียบครบ FOLLOWUP_AFTER_HOURS (ค่าเริ่ม 2 ชม.)
  *  - **ต้องยังอยู่ในกรอบ 24 ชม. ของ Meta** นับจากข้อความล่าสุดของลูกค้า (เผื่อขอบ 30 นาที → ส่งได้ถึง 23:30 ชม.)
- *  - งดส่ง 21:00–08:30 เวลาไทย (รอบ cron ถัดไปค่อยส่ง ถ้ายังอยู่ในกรอบ)
+ *  - งดส่ง 22:00–08:30 เวลาไทย (รอบ cron ถัดไปค่อยส่ง ถ้ายังอยู่ในกรอบ)
  *  - ส่งครั้งเดียวต่อห้อง (จองสิทธิ์ด้วย update ... where followup_sent_at is null ก่อนส่ง)
  *  - ห้ามส่งถ้าคนเข้ามาคุยแล้ว: สถานะ human_active / awaiting_human หรือมีข้อความจากแอดมินหลังลูกค้าพิมพ์ล่าสุด
  *  - ร่างตามรอบ 2 (วันที่ 3–5) **ไม่ส่งเอง** แค่บันทึกไว้ให้ต้นคัดลอก
@@ -14,6 +14,7 @@ import { db } from "./supabase";
 import * as store from "./store";
 import { sendQuickReplies, sendText } from "./facebook";
 import {
+  FORMAT_BUTTONS,
   CASES,
   FREE_CALL_LINE,
   FREE_FIRST_CALL,
@@ -35,15 +36,15 @@ export const WINDOW_MS = 24 * HOUR;
 export const WINDOW_SAFETY_MS = 30 * 60_000;
 
 export function followupAfterMs(): number {
-  const h = Number(process.env.FOLLOWUP_AFTER_HOURS ?? "4");
-  return (Number.isFinite(h) && h > 0 ? h : 4) * HOUR;
+  const h = Number(process.env.FOLLOWUP_AFTER_HOURS ?? "2");
+  return (Number.isFinite(h) && h > 0 ? h : 2) * HOUR;
 }
 
-/** เวลาไทยตอนนี้อยู่ในช่วงห้ามส่ง 21:00–08:30 ไหม */
+/** เวลาไทยตอนนี้อยู่ในช่วงห้ามส่ง 22:00–08:30 ไหม (9 ธ.ค. 69: คนทักช่วง 18–23 น. → ตามคืนเดียวกันได้) */
 export function inQuietHours(now: Date): boolean {
   const bkk = new Date(now.getTime() + 7 * HOUR);
   const minutes = bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
-  return minutes >= 21 * 60 || minutes < 8 * 60 + 30;
+  return minutes >= 22 * 60 || minutes < 8 * 60 + 30;
 }
 
 export type FollowupVariant = "ka_first" | "kho_case" | "kho2_offer" | "kho3_seen_case" | "kha_price" | "ngo_self";
@@ -56,7 +57,8 @@ export function pickFollowup(
   if (d.segment === "self_learn") {
     return {
       variant: "ngo_self",
-      parts: [{ text: "ไม่ทราบต้องการเรียนเพื่อนำไปใช้งานด้านใดเป็นหลักครับ พิมพ์สั้น ๆ มาได้เลย ผมจะได้แนะนำคอร์สที่ตรงกับงานให้ครับ" }],
+      parts: [{ text: "ไม่ทราบสะดวกเรียนแบบ Online หรือ Onsite ครับ กดเลือกด้านล่างได้เลย ถ้าอยากรู้ว่าคอร์สไหนเหมาะกับงาน พิมพ์เล่ามาสั้น ๆ ได้ครับ", replies: FORMAT_BUTTONS }],
+      patch: { pending: "format" },
     };
   }
   if (d.priceShown) {
@@ -136,7 +138,7 @@ export function eligibility(c: FollowupCandidate, now: Date, adminRepliedSinceUs
   const silent = now.getTime() - lastUser;
   if (silent < followupAfterMs()) return { ok: false, why: "ยังเงียบไม่ครบ" };
   if (silent >= WINDOW_MS - WINDOW_SAFETY_MS) return { ok: false, why: "เลยกรอบ 24 ชม. ของ Meta" };
-  if (inQuietHours(now)) return { ok: false, why: "ช่วงห้ามส่ง 21:00–08:30" };
+  if (inQuietHours(now)) return { ok: false, why: "ช่วงห้ามส่ง 22:00–08:30" };
   return { ok: true, why: "ส่งได้" };
 }
 

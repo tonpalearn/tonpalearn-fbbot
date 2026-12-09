@@ -28,7 +28,7 @@ export const PRICE_COPY: "original" | "panel" =
 export type Segment = "big" | "small" | "self_learn" | "details" | "open";
 export type QField = "task" | "pain" | "business_type" | "use_case" | "format" | "slot" | "contact";
 /** ช่องที่กำลังรอคำตอบ: ช่องข้อมูล หรือคำถามย่อยจากคำตอบพิเศษ */
-export type Pending = QField | "it_team" | "workflow_task" | "think_reason" | "revenue";
+export type Pending = QField | "it_team" | "workflow_task" | "think_reason" | "revenue" | "pref_time";
 
 export type Reply = { title: string; payload: string };
 export interface OutPart {
@@ -57,15 +57,21 @@ export interface QualDraft {
   consentAt: string | null;
   questions: string[];
   recommended: string[];
+  /** ยังไม่มีช่องนัด → ช่วงเวลาที่ลูกค้าสะดวกให้ต้นติดต่อกลับ (9 ธ.ค. 69) */
+  prefTime?: string | null;
 }
 
 // ── คำของต้น (สคริปต์) ───────────────────────────────────────────────────
 export const SCRIPT = {
   smallOpen:
     "ขอบคุณครับ งานที่ปรึกษาของผมเริ่มที่ครึ่งวัน 14,000 บาท ถ้ายังอยากลองเองก่อน ผมมีคอร์สสอนเป็นกลุ่มด้วยครับ",
-  selfOpen:
-    "ยินดีครับ ผมมีสอนทั้งแบบ Online และ Onsite ครับ\n" +
-    "ไม่ทราบต้องการเรียนเพื่อนำไปใช้งานด้านใดเป็นหลักครับ เช่น งานเอกสาร ทำคอนเทนต์ ทำแชตบอท หรือทำเว็บ",
+  // 9 ธ.ค. 69: คนกด "อยากเรียน AI เอง" เงียบ 6/6 เมื่อถามก่อนว่าจะเอาไปใช้ทำอะไร → บอกคอร์ส+ราคาเลย แบบที่ต้นตอบเองในแชทจริง
+  selfOpen: [
+    "ยินดีครับ คอร์สที่คนส่วนใหญ่เริ่มเรียนมี 2 คอร์สครับ",
+    coursePriceLine(courseById("01")!),
+    coursePriceLine(courseById("02")!),
+    "ไม่ทราบสะดวกเรียนแบบ Online หรือ Onsite ครับ",
+  ].join("\n"),
   // ต้นติ 5 ธ.ค. 69 ว่าแบบเดิม ("ขึ้นอยู่กับว่าใครเป็นคนลงมือครับ • …") ไม่ดี → ใช้สำนวนที่ต้นตอบเองในแชทจริง
   price:
     "ค่าบริการจะขึ้นกับ Scope ของงานครับ\n" +
@@ -111,7 +117,16 @@ export const VOICE = {
   doneSelf: "ขอบคุณครับ เดี๋ยวผมส่งรอบเรียนที่เปิดอยู่ให้นะครับ",
   declinedContact: "ได้ครับ ไม่เป็นไร เดี๋ยวผมคุยต่อในแชทนี้ครับ",
   toHuman: "ข้อนี้ขออนุญาตให้ผมตอบเองนะครับ เดี๋ยวเข้ามาคุยต่อในแชทนี้ครับ",
-  appointmentNoSlot: "ยินดีครับ เดี๋ยวผมเข้ามาเสนอเวลาในแชทนี้นะครับ",
+  appointmentNoSlot: "ยินดีครับ ไม่ทราบช่วงเวลาไหนสะดวกให้ผมติดต่อกลับครับ",
+  // ยังไม่มีช่องนัดในตั้งค่า → ถามช่วงที่ลูกค้าสะดวก แล้วต้นติดต่อกลับ (ต้นสั่ง 9 ธ.ค. 69)
+  askPrefTime: "ไม่ทราบช่วงเวลาไหนสะดวกให้ผมติดต่อกลับไปคุยรายละเอียดครับ",
+  // ให้ไอเดียก่อนถาม (9 ธ.ค. 69: ถามโล่ง ๆ แล้วเงียบ 13/23 ห้อง)
+  taskQBigOpen:
+    "ขอบคุณครับ งานที่ผมทำให้ธุรกิจส่วนใหญ่จะเริ่มจาก ตอบแชทและตามลูกค้า · สรุปตัวเลขให้ผู้บริหาร · งานเอกสาร จัดซื้อ สต็อก\n" +
+    "ไม่ทราบตอนนี้อยากเริ่มส่วนไหนก่อนครับ",
+  taskQSmallOpen:
+    "ขอบคุณครับ ธุรกิจขนาดนี้ส่วนใหญ่ผมช่วยเริ่มจาก ตอบแชทลูกค้า · งานเอกสารและสต็อก · ทำคอนเทนต์\n" +
+    "ไม่ทราบตอนนี้อยากเริ่มส่วนไหนก่อนครับ",
   negotiateTail: "เดี๋ยวผมเข้ามาคุยต่อในแชทนี้ครับ",
   priceDetail: "ค่าบริการจะคิดตาม Scope ของงานครับ ขอเวลาสักครู่ เดี๋ยวผมเข้ามาสรุปแพ็กเกจให้ในแชทนี้ครับ",
   // 3.2 ตัวอย่าง/อ้างอิง
@@ -217,6 +232,7 @@ export const USECASE_BUTTONS = qr(["งานเอกสาร", "ทำคอ�
 export const IT_BUTTONS = qr(["มีทีม IT", "ไม่มี"], "Q_IT");
 export const THINK_BUTTONS = qr(["เรื่องงบ", "เรื่องเวลา", "ไม่แน่ใจว่าช่วยได้"], "Q_THINK");
 export const FORMAT_BUTTONS = qr(["Online", "Onsite"], "Q_FMT");
+export const PREF_TIME_BUTTONS = qr(["วันธรรมดา กลางวัน", "วันธรรมดา ช่วงเย็น", "เสาร์–อาทิตย์"], "Q_PREF");
 /** ชื่อปุ่มต้องตรงกับที่ detectAdEntry() จับได้ */
 export const REVENUE_BUTTONS = qr(["ต่ำกว่า 10 ล้าน", "10–100 ล้าน", "100 ล้านขึ้นไป", "อยากเรียน AI เอง"], "Q_REV");
 
@@ -274,7 +290,7 @@ const twoSlots = (s: string[]) => `สะดวก ${s[0]} หรือ ${s[1]} 
 
 /** ข้อความชวนนัดแบบยังไม่มีช่องเวลาว่าง: บรรทัดนำ + (ฟรี) + "เดี๋ยวผมเข้ามาเสนอเวลาในแชทนี้" */
 export function inviteNoSlot(leadLine: string): string {
-  return [leadLine, FREE_FIRST_CALL ? FREE_CALL_LINE : "", "เดี๋ยวผมเข้ามาเสนอเวลาในแชทนี้"].filter(Boolean).join("\n");
+  return [leadLine, FREE_FIRST_CALL ? FREE_CALL_LINE : "", VOICE.askPrefTime].filter(Boolean).join("\n");
 }
 
 /** ด่าน 4 แบบมีช่องเวลา (เรียกเมื่อมีอย่างน้อย 2 ช่อง) */
@@ -327,20 +343,27 @@ function isReferencesRequest(c: string): boolean {
 export function openingParts(entry: AdEntry): { parts: OutPart[]; pending: Pending } {
   switch (entry.segment) {
     case "big":
-      return { parts: [{ text: VOICE.taskQ, replies: TASK_BUTTONS }], pending: "task" };
     case "small":
       // บทเรียนแชทสด: ห้ามบอกราคาก่อนลูกค้าถาม · ข้อความเดียว คำถามเดียว (SCRIPT.smallOpen ใช้ตอนถามราคาเท่านั้น)
-      return { parts: [{ text: VOICE.taskQ, replies: TASK_BUTTONS_SMALL }], pending: "task" };
+      return { parts: [openTaskPart(entry.segment)], pending: "task" };
     case "open":
       return { parts: [{ text: VOICE.openHello, replies: REVENUE_BUTTONS }], pending: "revenue" };
     case "self_learn":
-      return { parts: [{ text: SCRIPT.selfOpen, replies: USECASE_BUTTONS }], pending: "use_case" };
+      return { parts: [{ text: SCRIPT.selfOpen, replies: FORMAT_BUTTONS }], pending: "format" };
     case "details":
       return { parts: [{ text: VOICE.detailsUnknown }], pending: "business_type" };
   }
 }
 
+/** ข้อความเปิดของคนทำธุรกิจ: ให้ไอเดียว่าเริ่มจากอะไรได้ แล้วถามข้อเดียวพร้อมปุ่ม */
+export function openTaskPart(segment: Segment): OutPart {
+  return segment === "small"
+    ? { text: VOICE.taskQSmallOpen, replies: TASK_BUTTONS_SMALL }
+    : { text: VOICE.taskQBigOpen, replies: TASK_BUTTONS };
+}
+
 export function newDraft(entry: AdEntry, pending: Pending): QualDraft {
+  const self = entry.segment === "self_learn";
   return {
     flow: "qualifier",
     segment: entry.segment,
@@ -352,7 +375,7 @@ export function newDraft(entry: AdEntry, pending: Pending): QualDraft {
     retries: 0,
     offTopic: 0,
     priceAsked: 0,
-    priceShown: false,
+    priceShown: self,
     caseShown: false,
     caseKey: null,
     wantCase: entry.segment === "details",
@@ -360,7 +383,8 @@ export function newDraft(entry: AdEntry, pending: Pending): QualDraft {
     offeredSlots: [],
     consentAt: null,
     questions: [],
-    recommended: [],
+    recommended: self ? ["01", "02"] : [],
+    prefTime: null,
   };
 }
 
@@ -702,6 +726,7 @@ export function buildSummary(
   if (d.recommended.length) {
     lines.push(`คอร์สที่บอตแนะนำ: ${d.recommended.map((id) => COURSES.find((c) => c.id === id)?.name ?? id).join(", ")}`);
   }
+  if (d.prefTime) lines.push(`สะดวกให้ติดต่อกลับ: ${d.prefTime}`);
   if (d.priceShown) lines.push("ลูกค้าเห็นราคาแล้ว");
   if (d.questions.length) lines.push(`ลูกค้าถามไว้ (ยังไม่มีคนตอบ): ${d.questions.join(" / ")}`);
   lines.push("ถามตอนคุย: ตัดสินใจเองไหม · อยากเห็นผลเมื่อไร");

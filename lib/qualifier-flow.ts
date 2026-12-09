@@ -25,6 +25,9 @@ import {
   TASK_BUTTONS_SMALL,
   THINK_BUTTONS,
   USECASE_BUTTONS,
+  PREF_TIME_BUTTONS,
+  openTaskPart,
+  FORMAT_BUTTONS,
   REVENUE_BUTTONS,
   VOICE,
   buildSummary,
@@ -125,6 +128,8 @@ function pendingQuestion(d: Draft, slots: string[]): OutPart | null {
       return { text: VOICE.format };
     case "slot":
       return slots.length === 2 ? { text: twoSlots(slots), replies: slotButtons(slots) } : null;
+    case "pref_time":
+      return { text: VOICE.askPrefTime, replies: PREF_TIME_BUTTONS };
     case "contact":
       return { text: d.segment === "self_learn" ? VOICE.consentSelf : VOICE.consentConsult };
     case "it_team":
@@ -158,7 +163,8 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
   const has = (f: QField) => Boolean(d.fields[f]) || d.skipped.includes(f);
 
   if (d.segment === "self_learn") {
-    if (!has("use_case")) return ask("use_case", { text: VOICE.useCase, replies: USECASE_BUTTONS }, "qualifier:ask:use_case");
+    // คนอยากเรียนเห็นคอร์ส+ราคาแล้ว → ถามแค่รูปแบบเรียน แล้วขอช่องทาง (ไม่ถามว่าจะเอาไปใช้ทำอะไรก่อน)
+    if (!has("format") && !has("use_case")) return ask("format", { text: VOICE.format, replies: FORMAT_BUTTONS }, "qualifier:ask:format");
     if (!has("contact")) return ask("contact", { text: VOICE.consentSelf }, "qualifier:ask:contact");
     return finishQualifier(convo, ctx, d, "ได้ข้อมูลครบ", [...lead, { text: VOICE.consentConfirm }, { text: VOICE.doneSelf }]);
   }
@@ -213,9 +219,17 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
     const [invite] = inviteParts(slots);
     return ask("slot", invite, "qualifier:invite");
   }
+  // ยังไม่มีช่องนัดในตั้งค่า → ถามช่วงที่ลูกค้าสะดวกให้ติดต่อกลับ (แทน "เดี๋ยวผมเข้ามาเสนอเวลา")
+  if (slots.length !== 2 && !d.fields.slot && !d.prefTime) {
+    return ask("pref_time", { text: VOICE.askPrefTime, replies: PREF_TIME_BUTTONS }, "qualifier:ask:pref_time");
+  }
   if (!has("contact")) return ask("contact", { text: VOICE.consentConsult }, "qualifier:ask:contact");
 
-  const done = d.fields.slot ? `${d.fields.slot} นะครับ เดี๋ยวผมส่งลิงก์ Zoom ให้ในแชทนี้` : VOICE.doneConsult;
+  const done = d.fields.slot
+    ? `${d.fields.slot} นะครับ เดี๋ยวผมส่งลิงก์ Zoom ให้ในแชทนี้`
+    : d.prefTime && d.prefTime !== PREF_UNSPECIFIED
+      ? `ขอบคุณครับ เดี๋ยวผมติดต่อกลับไปช่วง${d.prefTime}นะครับ`
+      : VOICE.doneConsult;
   return finishQualifier(convo, ctx, d, d.fields.slot ? `ได้ข้อมูลครบ · เลือกเวลา ${d.fields.slot}` : "ได้ข้อมูลครบ", [
     ...lead,
     { text: VOICE.consentConfirm },
@@ -281,16 +295,15 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       d.revenueBand = entry.revenueBand;
       d.button = `${d.button} → ${entry.button}`;
       if (entry.segment === "self_learn") {
-        d.pending = "use_case";
+        d.pending = "format";
+        d.priceShown = true;
+        d.recommended = ["01", "02"];
         await save(convo.id, d);
-        return multi([{ text: SCRIPT.selfOpen, replies: USECASE_BUTTONS }], "qualifier:open:self_learn");
+        return multi([{ text: SCRIPT.selfOpen, replies: FORMAT_BUTTONS }], "qualifier:open:self_learn");
       }
       d.pending = "task";
       await save(convo.id, d);
-      return multi(
-        [{ text: VOICE.taskQ, replies: entry.segment === "small" ? TASK_BUTTONS_SMALL : TASK_BUTTONS }],
-        `qualifier:open:${entry.segment}`,
-      );
+      return multi([openTaskPart(entry.segment)], `qualifier:open:${entry.segment}`);
     }
     // ไม่ได้ตอบยอดขาย แต่เล่างาน/ถามมา → ถือเป็นคำตอบช่อง "งาน" (ยอดขายไปถามตอนคุย)
     pending = "task";
@@ -334,6 +347,10 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       }
       if (pending === "contact") {
         return finishQualifier(convo, ctx, d, "ลูกค้ายังไม่สะดวกให้ช่องทางติดต่อ", [{ text: VOICE.declinedContact }]);
+      }
+      if (pending === "pref_time") {
+        d.prefTime = PREF_UNSPECIFIED;
+        return advance(convo, ctx, d, [{ text: "ได้ครับ" }]);
       }
       if (pending && ["task", "pain", "business_type", "use_case"].includes(pending)) d.skipped.push(pending as QField);
       d.offTopic = 0;
@@ -468,11 +485,34 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       return multi(w.parts, "qualifier:workflow_course");
     }
     case "format": {
+      // ไม่ได้ตอบ Online/Onsite แต่เล่างานที่อยากเรียน → ถือเป็นคำตอบ "อยากใช้ AI กับงานอะไร" แล้วแนะนำคอร์สตามงาน
+      if (!/onsite|ออฟฟิศ|ที่บริษัท|ออนไซต์|online|ออนไลน์|zoom|ซูม/i.test(trimmed)) {
+        d.pending = "use_case";
+        await save(convo.id, d);
+        return continueQualifier({ ...convo, lead_draft: d as unknown as Record<string, unknown> }, ctx, text);
+      }
       d.fields.format = /onsite|ออฟฟิศ|ที่บริษัท|ออนไซต์/i.test(trimmed) ? "Onsite" : /online|ออนไลน์|zoom/i.test(trimmed) ? "Online" : clip(trimmed, 40);
+      const alreadyShown = d.priceShown;
       d.priceShown = true;
       const course = courseById(d.recommended[0] ?? "");
       d.pending = null;
-      return advance(convo, ctx, d, course ? [{ text: coursePriceLine(course) }] : []);
+      return advance(convo, ctx, d, course && !alreadyShown ? [{ text: coursePriceLine(course) }] : []);
+    }
+    case "pref_time": {
+      // ให้เบอร์/LINE มาเลยแทนช่วงเวลา → รับเป็นช่องทางติดต่อ
+      const c = extractContact(text);
+      const s = contactToString(c);
+      if (s) {
+        d.prefTime = PREF_UNSPECIFIED;
+        d.fields.contact = s;
+        d.contactInfo = c;
+        d.consentAt = new Date().toISOString();
+        d.pending = null;
+        return advance(convo, ctx, d);
+      }
+      d.prefTime = clip(trimmed.replace(/^ช่วง/, ""), 60);
+      d.pending = null;
+      return advance(convo, ctx, d);
     }
     default:
       break;
@@ -654,3 +694,5 @@ export function richBriefReply(hasWebsite: boolean): string {
     "ถ้าสะดวก คุยรายละเอียดผ่าน Zoom หรือโทรสัก 30 นาทีก็ได้ครับ ขั้นตอนนี้ไม่มีค่าใช้จ่ายครับ",
   ].join("\n");
 }
+
+const PREF_UNSPECIFIED = "ลูกค้าไม่ระบุ";
