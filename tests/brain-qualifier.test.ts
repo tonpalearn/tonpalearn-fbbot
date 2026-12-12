@@ -137,19 +137,20 @@ describe("กลุ่ม 10M+ ถาม 4 ข้อ → ส่งต่อต�
       "งานในโรงงาน",
       "ทีมบัญชีต้องรวมยอดจาก Excel หลายไฟล์ทุกสิ้นเดือน",
       "โรงงานผลิตอาหารแช่แข็ง",
-      "วันธรรมดา ช่วงเย็น",
       "081-234-5678",
+      "วันธรรมดา ช่วงเย็น",
     );
     expect(texts(out[1])).toEqual([painQuestion("งานในโรงงาน", false)]);
     expect(texts(out[1])[0]).toContain("รายงานผลิต"); // ถามเจาะตามงาน ไม่ยกคำลูกค้าใส่ "…"
     expect(texts(out[2])).toEqual([VOICE.businessType]);
     expect(texts(out[3])[0]).toContain("ที่ใกล้สุดที่ผมมีคือโรงสีครับ คนละอุตสาหกรรมกัน");
     expect(texts(out[3])[0]).not.toMatch(/^มีครับ/); // ไม่มีใครถาม ห้ามตอบ "มีครับ"
-    // ยังไม่มีช่องนัด → ถามช่วงเวลาที่สะดวกให้ติดต่อกลับ (ต้นสั่ง 9 ธ.ค. 69) แล้วค่อยขอเบอร์
-    expect(texts(out[3])[1]).toBe(VOICE.askPrefTime);
-    expect(texts(out[4])).toEqual([VOICE.consentConsult]);
-    expect(out[5]).toMatchObject({ kind: "handoff", text: "ขอบคุณครับ เดี๋ยวผมติดต่อกลับไปช่วงวันธรรมดา ช่วงเย็นนะครับ" });
-    expect(texts(out[5])[0]).toBe(VOICE.consentConfirm);
+    // ต้นสั่ง 12 ธ.ค. 69: ขอเบอร์ก่อน → ได้เบอร์แล้วถาม "ขอบคุณครับ ไม่ทราบว่าสะดวกให้ติดต่อกลับเป็นช่วงเวลาใดดีครับ"
+    expect(texts(out[3])[1]).toBe(VOICE.consentConsult);
+    expect(texts(out[4])).toEqual(["ขอบคุณครับ ไม่ทราบว่าสะดวกให้ติดต่อกลับเป็นช่วงเวลาใดดีครับ"]);
+    // ไม่ส่ง "ผมจะใช้ติดต่อเรื่องนี้เท่านั้น" แยกอีกข้อความ
+    expect(out[5]).toMatchObject({ kind: "handoff", text: "ได้ครับ เดี๋ยวผมติดต่อกลับไปช่วงวันธรรมดา ช่วงเย็นนะครับ" });
+    expect(texts(out[5])).toEqual(["ได้ครับ เดี๋ยวผมติดต่อกลับไปช่วงวันธรรมดา ช่วงเย็นนะครับ"]);
     // ไม่ถามชื่อ ไม่ถามขนาดทีม ไม่ถามตัดสินใจ/อยากเห็นผล
     expect(out.map(all).join("\n")).not.toMatch(/ชื่อ|กี่คน|ตัดสินใจ|อยากเห็นผล/);
 
@@ -238,14 +239,16 @@ describe("คำถามใหม่อื่น ๆ", () => {
   });
 
   it("วิธีทำ workflow → ของานจริง → คอร์ส AI Agentic + ถาม Online/Onsite → ราคา MASTER → ขอช่องทาง", async () => {
-    const out = await chat("100 ล้านขึ้นไป", "อยากได้วิธีทำ workflow เลย", "ส่งอีเมลสรุปยอดทุกเช้า", "Online", "0812345678");
+    const out = await chat("100 ล้านขึ้นไป", "อยากได้วิธีทำ workflow เลย", "ส่งอีเมลสรุปยอดทุกเช้า", "Online", "0812345678", "วันธรรมดา กลางวัน");
     expect(texts(out[1])).toEqual([VOICE.workflow1]);
     expect(texts(out[2])[0]).toBe("งานแบบนี้ อยู่ในคอร์ส AI Agentic 4 ชม. ครับ ในคลาสผมให้เอางานนี้มาทำด้วยกันเลย");
     expect(texts(out[2])).toContain(VOICE.workflowApps);
     expect(texts(out[2]).at(-1)).toBe(VOICE.format);
     expect(texts(out[3])[0]).toBe("• AI Agentic 4 ชม.\nOnline 4,500 · Onsite 7,000 · ท่านต่อไป 4,000 บาท");
     expect(texts(out[3])[1]).toBe(VOICE.consentSelf);
-    expect(out[4]).toMatchObject({ kind: "handoff", text: VOICE.doneSelf });
+    // คนอยากเรียน: ได้เบอร์แล้วถามวันเวลาเรียน (ต้นสั่ง 12 ธ.ค. 69)
+    expect(texts(out[4])).toEqual(["ขอบคุณครับ ไม่ทราบสะดวกเป็นช่วงวันเวลาใดครับ ผมเช็คตารางให้แล้วรีบแจ้งกลับครับ"]);
+    expect(out[5]).toMatchObject({ kind: "handoff", text: "ได้ครับ เดี๋ยวผมเช็คตารางช่วงวันธรรมดา กลางวันแล้วรีบแจ้งกลับนะครับ" });
   });
 
   it("กด 'อื่น ๆ พิมพ์เอง' → ข้อความชวนพิมพ์ ไม่นับเป็นคำตอบ", async () => {
@@ -357,11 +360,12 @@ describe("ทักเข้ามาเอง ไม่ได้กดปุ่
   });
 
   it("บอกงานมาเลย → สะท้อนคำลูกค้า + ถามข้อเดียว (ไม่ส่งเมนูบริการ ไม่บอกราคา)", async () => {
-    const out = await chat("Automation โรงงาน", "ทำรายงานผลิตทุกเช้า", "โรงงานชิ้นส่วนพลาสติก", "0812345678");
+    const out = await chat("Automation โรงงาน", "ทำรายงานผลิตทุกเช้า", "โรงงานชิ้นส่วนพลาสติก", "0812345678", "เสาร์–อาทิตย์");
     expect(texts(out[0])).toEqual([`เข้าใจครับ ${VOICE.pain}`]);
     expect(all(out[0])).not.toMatch(/Training|Consult|บาท/);
     expect(texts(out[1])).toEqual([VOICE.businessType]);
-    expect(out[3].kind).toBe("handoff");
+    expect(texts(out[3])).toEqual([VOICE.askPrefTimeAfterContact]);
+    expect(out[4].kind).toBe("handoff");
     expect(state.savedLeads[0]).toMatchObject({ segment: "open", phone: "0812345678" });
   });
 
@@ -391,7 +395,19 @@ describe("แชททดลอง 19 พ.ย. — ต้องเป็นธ�
   it("พิมพ์ 'อยากเรียนเอง แบบผู้บริหาร' ตอนถามงาน → ไปทางคอร์ส ไม่ถามเรื่อง Excel", async () => {
     const out = await chat("ต่ำกว่า 10 ล้าน", "อื่น ๆ พิมพ์เอง", "อยากเรียนเอง แบบผู้บริหาร");
     expect(all(out[2])).not.toMatch(/Excel|ทำงานนี้กันยังไง/);
-    expect(all(out[2])).toContain(VOICE.selfIntro);
+    // พิมพ์แค่ว่าอยากเรียน (ไม่บอกงาน) → คอร์สเริ่มต้น + ราคา + ถาม Online/Onsite แบบเดียวกับกดปุ่ม
+    expect(texts(out[2])).toEqual([SCRIPT.selfOpen]);
+  });
+  it("ตอนขอเบอร์ ลูกค้าตอบ 'สะดวกโทร' → ขอเบอร์โทรสั้น ๆ ไม่ใช่ 'ขอเป็นเบอร์ 10 หลัก'", async () => {
+    const out = await chat("อยากเรียน AI เอง", "Online", "สะดวกโทร");
+    expect(texts(out[1]).at(-1)).toBe(VOICE.consentSelf);
+    expect(texts(out[2])).toEqual([VOICE.contactRetryPhone]);
+    expect(out.map(all).join("\n")).not.toMatch(/10 หลัก|ใช้ติดต่อเรื่องนี้เท่านั้น/);
+  });
+  it("คนอยากเรียนพิมพ์ 'ขอ description ครับ' → ได้รายละเอียดคอร์ส ไม่ใช่ 'งานแบบนี้ เรียนคอร์สนี้'", async () => {
+    const out = await chat("อยากเรียน AI เอง", "ขอ description ครับ");
+    expect(all(out[1])).toContain("AI Basic · 2 ชม.");
+    expect(all(out[1])).not.toContain("งานแบบนี้");
   });
   it("เล่าธุรกิจมาในคำตอบแล้ว → ไม่ถามธุรกิจซ้ำ", async () => {
     const out = await chat("ต่ำกว่า 10 ล้าน", "ตอบแชท/ตามลูกค้า", "ต้องการดูการบริหารธุรกิจจัดหางาน");
@@ -489,9 +505,10 @@ describe("9 ธ.ค. 69 — คนอยากเรียนเห็นคอ�
     expect(texts(out[1]).at(-1)).toBe(VOICE.consentSelf);
     expect(all(out[1])).not.toContain("AI Basic 2 ชม."); // ไม่ส่งราคาซ้ำ
   });
-  it("ตอนถามช่วงเวลา ลูกค้าส่งเบอร์มาเลย → รับเป็นช่องทาง แล้วส่งต่อ", async () => {
-    const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสี", "0812345678");
-    expect(out[4].kind).toBe("handoff");
+  it("ให้เบอร์แล้ว → ถามช่วงเวลาที่สะดวก → ตอบแล้วส่งต่อ", async () => {
+    const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสี", "0812345678", "สะดวกบ่ายสองครับ");
+    expect(texts(out[4])).toEqual([VOICE.askPrefTimeAfterContact]);
+    expect(out[5]).toMatchObject({ kind: "handoff", text: "ได้ครับ เดี๋ยวผมติดต่อกลับไปช่วงบ่ายสองนะครับ" });
     expect(state.savedLeads[0]).toMatchObject({ phone: "0812345678" });
   });
 });

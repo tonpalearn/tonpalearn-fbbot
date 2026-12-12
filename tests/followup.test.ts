@@ -109,6 +109,17 @@ describe("pickFollowup — เลือก 1 ใน ก–ง ตามสิ่
     const d = newDraft({ segment: "self_learn", button: "x", revenueBand: null }, "use_case");
     expect(pickFollowup(d, []).variant).toBe("ngo_self");
   });
+  it("จ. ให้เบอร์แล้วแต่ไม่บอกเวลา → ชวนเล่าความต้องการ (คำต้น) + ปลดการรอคำตอบเวลา", () => {
+    for (const segment of ["big", "self_learn"] as const) {
+      const d = newDraft({ segment, button: "x", revenueBand: null }, "pref_time");
+      d.fields.contact = "0812345678";
+      d.priceShown = true; // ต้องมาก่อนข้อความเรื่องราคา/รูปแบบเรียน
+      const f = pickFollowup(d, []);
+      expect(f.variant).toBe("pref_wait");
+      expect(f.parts[0].text).toBe("หากสะดวก สามารถเล่าความต้องการในนี้เบื้องต้นไว้ก่อนได้เลยนะครับ");
+      expect(f.patch).toMatchObject({ pending: null, prefTime: "ลูกค้าไม่ระบุ" });
+    }
+  });
 });
 
 describe("/api/cron/followup — ต้องมีรหัสลับ", () => {

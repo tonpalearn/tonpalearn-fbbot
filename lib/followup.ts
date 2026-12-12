@@ -15,6 +15,7 @@ import * as store from "./store";
 import { sendQuickReplies, sendText } from "./facebook";
 import {
   FORMAT_BUTTONS,
+  PREF_UNSPECIFIED,
   CASES,
   FREE_CALL_LINE,
   FREE_FIRST_CALL,
@@ -47,13 +48,24 @@ export function inQuietHours(now: Date): boolean {
   return minutes >= 22 * 60 || minutes < 8 * 60 + 30;
 }
 
-export type FollowupVariant = "ka_first" | "kho_case" | "kho2_offer" | "kho3_seen_case" | "kha_price" | "ngo_self";
+export const PREF_WAIT_TEXT = "หากสะดวก สามารถเล่าความต้องการในนี้เบื้องต้นไว้ก่อนได้เลยนะครับ";
+
+export type FollowupVariant = "ka_first" | "kho_case" | "kho2_offer" | "kho3_seen_case" | "kha_price" | "ngo_self" | "pref_wait";
 
 /** เลือกข้อความตามสิ่งที่ได้จากลูกค้าแล้ว (BOT-VOICE 3.6 ก–ง) */
 export function pickFollowup(
   d: QualDraft,
   slots: string[],
 ): { variant: FollowupVariant; parts: OutPart[]; patch?: Partial<QualDraft> } {
+  // ให้เบอร์แล้วแต่ยังไม่บอกเวลา → ชวนเล่าความต้องการไว้ก่อน (ต้นสั่ง 12 ธ.ค. 69 คำต่อคำ)
+  // ปลด pending เวลา: ข้อความถัดไปของลูกค้าเป็นความต้องการ ไม่ใช่ช่วงเวลา → บอตรับคำแล้วส่งต่อต้น
+  if (d.pending === "pref_time" && d.fields.contact) {
+    return {
+      variant: "pref_wait",
+      parts: [{ text: PREF_WAIT_TEXT }],
+      patch: { pending: null, prefTime: PREF_UNSPECIFIED },
+    };
+  }
   if (d.segment === "self_learn") {
     return {
       variant: "ngo_self",

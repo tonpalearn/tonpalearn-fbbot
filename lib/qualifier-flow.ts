@@ -63,6 +63,7 @@ import {
   type OutPart,
   type QField,
   type QualDraft,
+  PREF_UNSPECIFIED,
 } from "./qualifier";
 import { coursePriceLine, courseById, recommendCourses } from "./courses";
 
@@ -130,7 +131,10 @@ function pendingQuestion(d: Draft, slots: string[]): OutPart | null {
     case "slot":
       return slots.length === 2 ? { text: twoSlots(slots), replies: slotButtons(slots) } : null;
     case "pref_time":
-      return { text: VOICE.askPrefTime, replies: PREF_TIME_BUTTONS };
+      return {
+        text: d.segment === "self_learn" ? VOICE.askPrefTimeSelf : d.fields.contact ? VOICE.askPrefTimeAfterContact : VOICE.askPrefTime,
+        replies: PREF_TIME_BUTTONS,
+      };
     case "contact":
       return { text: d.segment === "self_learn" ? VOICE.consentSelf : VOICE.consentConsult };
     case "it_team":
@@ -167,7 +171,14 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
     // คนอยากเรียนเห็นคอร์ส+ราคาแล้ว → ถามแค่รูปแบบเรียน แล้วขอช่องทาง (ไม่ถามว่าจะเอาไปใช้ทำอะไรก่อน)
     if (!has("format") && !has("use_case")) return ask("format", { text: VOICE.format, replies: FORMAT_BUTTONS }, "qualifier:ask:format");
     if (!has("contact")) return ask("contact", { text: VOICE.consentSelf }, "qualifier:ask:contact");
-    return finishQualifier(convo, ctx, d, "ได้ข้อมูลครบ", [...lead, { text: VOICE.consentConfirm }, { text: VOICE.doneSelf }]);
+    // ได้เบอร์แล้ว → ถามช่วงเวลาที่สะดวกให้ติดต่อกลับ (ต้นสั่ง 12 ธ.ค. 69)
+    if (d.fields.contact && !d.prefTime) {
+      return ask("pref_time", { text: VOICE.askPrefTimeSelf, replies: PREF_TIME_BUTTONS }, "qualifier:ask:pref_time");
+    }
+    const doneSelf = d.prefTime && d.prefTime !== PREF_UNSPECIFIED
+      ? `ได้ครับ เดี๋ยวผมเช็คตารางช่วง${d.prefTime}แล้วรีบแจ้งกลับนะครับ`
+      : VOICE.doneSelf;
+    return finishQualifier(convo, ctx, d, "ได้ข้อมูลครบ", [...lead, { text: doneSelf }]);
   }
 
   // ลูกค้าถามหาตัวอย่างไว้ และตอนนี้รู้ธุรกิจแล้ว → ตอบให้จบก่อนถามข้ออื่น (กติกาคำถามค้าง)
@@ -220,20 +231,23 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
     const [invite] = inviteParts(slots);
     return ask("slot", invite, "qualifier:invite");
   }
-  // ยังไม่มีช่องนัดในตั้งค่า → ถามช่วงที่ลูกค้าสะดวกให้ติดต่อกลับ (แทน "เดี๋ยวผมเข้ามาเสนอเวลา")
-  if (slots.length !== 2 && !d.fields.slot && !d.prefTime) {
-    return ask("pref_time", { text: VOICE.askPrefTime, replies: PREF_TIME_BUTTONS }, "qualifier:ask:pref_time");
+  // ขอเบอร์ก่อน แล้วค่อยถามช่วงเวลาที่สะดวก (ต้นสั่ง 12 ธ.ค. 69: "ขอบคุณครับ ไม่ทราบว่าสะดวกให้ติดต่อกลับเป็นช่วงเวลาใดดีครับ")
+  if (!has("contact")) {
+    const q = d.fields.slot || lead.length ? VOICE.consentConsult : VOICE.consentConsultAfterInfo;
+    return ask("contact", { text: q }, "qualifier:ask:contact");
   }
-  if (!has("contact")) return ask("contact", { text: VOICE.consentConsult }, "qualifier:ask:contact");
+  // ยังไม่มีช่องนัดในตั้งค่า → ได้เบอร์แล้วถามช่วงที่ลูกค้าสะดวกให้ติดต่อกลับ
+  if (slots.length !== 2 && !d.fields.slot && !d.prefTime && d.fields.contact) {
+    return ask("pref_time", { text: VOICE.askPrefTimeAfterContact, replies: PREF_TIME_BUTTONS }, "qualifier:ask:pref_time");
+  }
 
   const done = d.fields.slot
     ? `${d.fields.slot} นะครับ เดี๋ยวผมส่งลิงก์ Zoom ให้ในแชทนี้`
     : d.prefTime && d.prefTime !== PREF_UNSPECIFIED
-      ? `ขอบคุณครับ เดี๋ยวผมติดต่อกลับไปช่วง${d.prefTime}นะครับ`
+      ? `ได้ครับ เดี๋ยวผมติดต่อกลับไปช่วง${d.prefTime}นะครับ`
       : VOICE.doneConsult;
   return finishQualifier(convo, ctx, d, d.fields.slot ? `ได้ข้อมูลครบ · เลือกเวลา ${d.fields.slot}` : "ได้ข้อมูลครบ", [
     ...lead,
-    { text: VOICE.consentConfirm },
     { text: done },
   ]);
 }
@@ -458,7 +472,9 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       d.retries = (d.retries ?? 0) + 1;
       if (d.retries >= 2) return finishQualifier(convo, ctx, d, "ช่องทางติดต่อที่ให้มาใช้ไม่ได้", [{ text: VOICE.toHuman }]);
       await save(convo.id, d);
-      return multi([{ text: VOICE.contactRetry }], "qualifier:retry_contact");
+      // ลูกค้าบอกช่องทางมาแต่ยังไม่ให้เบอร์/ไอดี ("สะดวกโทร") → ขอตามช่องที่เขาเลือก
+      const retry = /line|ไลน์/i.test(trimmed) ? VOICE.contactRetryLine : /โทร|เบอร์|call/i.test(trimmed) ? VOICE.contactRetryPhone : VOICE.contactRetry;
+      return multi([{ text: retry }], "qualifier:retry_contact");
     }
     case "slot": {
       const picked = d.offeredSlots.find((s) => trimmed === s || trimmed === s.slice(0, 20) || trimmed.includes(s));
@@ -519,7 +535,8 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
         d.pending = null;
         return advance(convo, ctx, d);
       }
-      d.prefTime = clip(trimmed.replace(/^ช่วง/, ""), 60);
+      // "สะดวกบ่ายสองครับ" → "บ่ายสอง" (ใช้ต่อในประโยค "ติดต่อกลับไปช่วง…นะครับ")
+      d.prefTime = clip(trimmed.replace(/^(สะดวก|ว่าง)\s*/u, "").replace(/^ช่วง/u, "").replace(/\s*(นะ)?(ครับ|คับ|ค่ะ|คะ|จ้า)$/u, "").trim(), 60) || PREF_UNSPECIFIED;
       d.pending = null;
       return advance(convo, ctx, d);
     }
@@ -534,9 +551,11 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
   }
   if (trimmed === SELF_BUTTON_TITLE && pending === "task") {
     d.segment = "self_learn";
-    d.pending = "use_case";
+    d.pending = "format";
+    d.priceShown = true;
+    d.recommended = ["01", "02"];
     await save(convo.id, d);
-    return multi([{ text: SCRIPT.selfOpen, replies: USECASE_BUTTONS }], "qualifier:to_self_learn");
+    return multi([{ text: SCRIPT.selfOpen, replies: FORMAT_BUTTONS }], "qualifier:to_self_learn");
   }
 
   // ── ตอบรับเฉย ๆ ("สนใจคับ") ตอนรอคำตอบ → ไม่เก็บเป็นคำตอบ ถามข้อเดิมอีกครั้ง (แชทจริง 3 ธ.ค.) ──
@@ -574,8 +593,16 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
   // พิมพ์เองว่า "อยากเรียน…" ตอนถามงาน → ไปทางคอร์ส ไม่ถามเรื่อง Excel/ระบบต่อ (เจอในแชททดลอง 19 พ.ย.)
   if (d.segment !== "self_learn" && newly.includes("task") && wantsToLearn(d.fields.task ?? "")) {
     d.segment = "self_learn";
+    const rec = selfLearnRecommendation(d.fields.task ?? text);
+    // พิมพ์แค่ "อยากเรียน AI เอง" (ไม่บอกงาน) → คอร์สเริ่มต้น + ราคา + ถาม Online/Onsite แบบเดียวกับกดปุ่ม (แชทจริง 11 ธ.ค.)
+    if (rec.ids.every((id) => id === "01" || id === "02")) {
+      d.priceShown = true;
+      d.recommended = ["01", "02"];
+      d.pending = "format";
+      await save(convo.id, d);
+      return multi([{ text: SCRIPT.selfOpen, replies: FORMAT_BUTTONS }], "qualifier:to_self_learn");
+    }
     d.fields.use_case = d.fields.task;
-    const rec = selfLearnRecommendation(d.fields.use_case ?? text);
     d.recommended = rec.ids;
     return advance(convo, ctx, d, rec.parts);
   }
@@ -704,4 +731,3 @@ export function richBriefReply(hasWebsite: boolean): string {
   ].join("\n");
 }
 
-const PREF_UNSPECIFIED = "ลูกค้าไม่ระบุ";
