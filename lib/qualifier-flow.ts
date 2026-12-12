@@ -64,6 +64,7 @@ import {
   type QField,
   type QualDraft,
   PREF_UNSPECIFIED,
+  LEARN_BUILD_BUTTONS,
 } from "./qualifier";
 import { coursePriceLine, courseById, recommendCourses } from "./courses";
 
@@ -139,6 +140,8 @@ function pendingQuestion(d: Draft, slots: string[]): OutPart | null {
       return { text: d.segment === "self_learn" ? VOICE.consentSelf : VOICE.consentConsult };
     case "it_team":
       return { text: "ตอนนี้ในบริษัทมีทีม IT ไหมครับ", replies: IT_BUTTONS };
+    case "learn_or_build":
+      return { text: VOICE.learnOrBuild, replies: LEARN_BUILD_BUTTONS };
     case "workflow_task":
       return { text: VOICE.workflow1 };
     case "revenue":
@@ -189,6 +192,8 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
       : { text: VOICE.taskQSmall, replies: TASK_BUTTONS };
     return ask("task", part, "qualifier:ask:task");
   }
+  // รู้งานแล้ว → ถามแบบที่ต้นถามเอง: เรียนทำเอง หรือให้พัฒนาระบบให้ (12 ธ.ค. 69)
+  if (!answerCaseFirst && !d.mode) return ask("learn_or_build", { text: VOICE.learnOrBuild, replies: LEARN_BUILD_BUTTONS }, "qualifier:ask:learn_or_build");
   if (!answerCaseFirst && !has("pain")) {
     // ลูกค้าพิมพ์งานมาละเอียดแล้ว → ใช้ด่าน 2 ข้อ 1 ของต้นแทน
     const detailed = (d.fields.task ?? "").length >= 25;
@@ -337,6 +342,11 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
     }
   }
 
+  // ── ปุ่มเรียนทำเอง/ให้พัฒนาระบบให้ (กดปุ่ม = ไม่ต้องผ่านตัวจับข้อความแทรก เช่น "ยังไม่แน่ใจ") ──
+  if (pending === "learn_or_build" && LEARN_BUILD_BUTTONS.some((b) => b.title === trimmed)) {
+    return chooseMode(convo, ctx, d, trimmed);
+  }
+
   // ── ลูกค้าเล่าโจทย์ละเอียด + ถามหลายข้อในข้อความเดียว → ต้นตอบเอง ─────────
   // (แชทจริง 5 ธ.ค.: บริษัท health care ถาม Solution/กี่วัน/ราคา/ได้อะไร → บอตเดิมยิงเรทที่ปรึกษา + ถามข้อเดิมซ้ำ)
   if (isRichBrief(text)) {
@@ -407,6 +417,8 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       d.pending = "business_type";
       await save(convo.id, d);
       return multi([{ text: VOICE.detailsUnknown }], "qualifier:references");
+    case "solutions":
+      return reAsk(convo, ctx, d, [{ text: VOICE.solutions }], "qualifier:solutions");
     case "si":
       d.pending = "it_team";
       await save(convo.id, d);
@@ -498,6 +510,8 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
       d.pending = null;
       return advance(convo, ctx, d, [{ text: none ? VOICE.noIt : SCRIPT.hasIt }]);
     }
+    case "learn_or_build":
+      return chooseMode(convo, ctx, d, trimmed);
     case "think_reason":
       return finishQualifier(convo, ctx, d, `ลูกค้าขอคิดก่อน · ติด${clip(trimmed, 40)}`, [{ text: VOICE.toHuman }]);
     case "workflow_task": {
@@ -617,6 +631,33 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
     d.recommended = rec.ids;
     return advance(convo, ctx, d, rec.parts);
   }
+  return advance(convo, ctx, d);
+}
+
+/** คำตอบ "เรียนทำเอง / ให้พัฒนาระบบให้ / ยังไม่แน่ใจ" */
+async function chooseMode(convo: Conversation, ctx: QualCtx, d: Draft, answer: string): Promise<BotAction> {
+  const c = answer.replace(/\s+/g, "").toLowerCase();
+  const learn = /เรียน|training|เทรน|สอน|ทำเอง/.test(c) && !/ไม่(อยาก)?เรียน/.test(c);
+  const build = /พัฒนา|ทำให้|ทำระบบ|ระบบให้|จ้าง|develop|build/.test(c);
+  d.pending = null;
+  if (learn && !build) {
+    d.mode = "learn";
+    d.segment = "self_learn";
+    const task = d.fields.task ?? answer;
+    const rec = selfLearnRecommendation(task);
+    d.pending = "format";
+    if (rec.ids.every((id) => id === "01" || id === "02")) {
+      d.priceShown = true;
+      d.recommended = ["01", "02"];
+      await save(convo.id, d);
+      return multi([{ text: SCRIPT.selfOpen, replies: FORMAT_BUTTONS }], "qualifier:mode:learn");
+    }
+    d.fields.use_case = clip(task, 300);
+    d.recommended = rec.ids;
+    await save(convo.id, d);
+    return multi([...rec.parts, { text: VOICE.format, replies: FORMAT_BUTTONS }], "qualifier:mode:learn");
+  }
+  d.mode = build ? "build" : "unsure";
   return advance(convo, ctx, d);
 }
 

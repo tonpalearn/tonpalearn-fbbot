@@ -50,6 +50,8 @@ const store = {
   updates: [] as Record<string, unknown>[],
 };
 vi.mock("@/lib/store", () => ({
+  lockConversation: vi.fn(async () => "holder"),
+  unlockConversation: vi.fn(async () => {}),
   claimEvent: vi.fn(async (key: string) => {
     if (seenKeys.has(key)) return false;
     seenKeys.add(key);

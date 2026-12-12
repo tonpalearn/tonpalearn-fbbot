@@ -29,6 +29,38 @@ const STALE_CLAIM_MS = 2 * 60 * 1000;
  * ข้อยกเว้น: ถ้าครั้งก่อนค้างอยู่ที่ processing เกิน 2 นาที (เช่นฟังก์ชันถูกตัดจบกลางทาง)
  * ให้ยอมรับรอบใหม่ ไม่งั้นข้อความนั้นจะหายถาวรทั้งที่ Facebook ยิงซ้ำมาให้แล้ว
  */
+/**
+ * ล็อกห้องแชท (page:psid) ให้ประมวลผลทีละข้อความ — ตัวที่มาทีหลังรอ
+ * รอเกิน maxWaitMs แล้วยังไม่ได้ = ทำต่อเลย (ตอบช้า/ซ้อนดีกว่าไม่ตอบ) · คืน holder ไว้ปลดล็อก หรือ null ถ้าไม่ได้ล็อก
+ */
+export async function lockConversation(key: string, maxWaitMs = 20_000, ttlSeconds = 45): Promise<string | null> {
+  const holder = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const start = Date.now();
+  for (;;) {
+    const { data, error } = await db().rpc("try_lock_conversation", {
+      p_key: key,
+      p_holder: holder,
+      p_ttl_seconds: ttlSeconds,
+    });
+    if (error) {
+      console.error(`[lock] ล็อกห้องไม่ได้ ทำต่อแบบไม่ล็อก: ${error.message}`);
+      return null;
+    }
+    if (data === true) return holder;
+    if (Date.now() - start >= maxWaitMs) {
+      console.error(`[lock] รอห้อง ${key} เกิน ${maxWaitMs}ms ทำต่อแบบไม่ล็อก`);
+      return null;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+export async function unlockConversation(key: string, holder: string | null): Promise<void> {
+  if (!holder) return;
+  const { error } = await db().rpc("unlock_conversation", { p_key: key, p_holder: holder });
+  if (error) console.error(`[lock] ปลดล็อกไม่สำเร็จ (หมดอายุเอง): ${error.message}`);
+}
+
 export async function claimEvent(eventKey: string): Promise<boolean> {
   const { error } = await db().from("webhook_events").insert({ event_key: eventKey });
   if (!error) return true;

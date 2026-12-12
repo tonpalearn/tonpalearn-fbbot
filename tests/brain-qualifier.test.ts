@@ -74,7 +74,27 @@ const { extractRiskyFacts } = await import("@/lib/guard");
 
 type Action = Awaited<ReturnType<typeof handleIncoming>>;
 const say = (text: string) => handleIncoming({ pageId: "P1", psid: "u-psid", text, mid: `m${Math.random()}` });
+/**
+ * จำลองแชท — คำถาม "เรียนทำเอง/ให้พัฒนาระบบให้" (12 ธ.ค. 69) ตอบ "ให้พัฒนาระบบให้" ให้อัตโนมัติ
+ * แล้วนำข้อความก่อนหน้า (เช่น เคส/คำตอบแทรก) มาต่อหน้าคำถามถัดไป เพื่อให้เทสต์เส้นทางเดิมยังตรวจโฟลว์ที่เหลือได้
+ * เทสต์คำถามนี้โดยตรงใช้ chatRaw
+ */
 async function chat(...lines: string[]) {
+  const out: Action[] = [];
+  for (const l of lines) {
+    let a = await say(l);
+    if (a.kind === "multi" && a.parts.at(-1)?.text === VOICE.learnOrBuild) {
+      const before = a.parts.slice(0, -1);
+      const next = await say("ให้พัฒนาระบบให้");
+      if (next.kind === "multi") a = { ...next, parts: [...before, ...next.parts] };
+      else if (next.kind === "handoff") a = { ...next, pre: [...before, ...(next.pre ?? [])] };
+      else a = next;
+    }
+    out.push(a);
+  }
+  return out;
+}
+async function chatRaw(...lines: string[]) {
   const out: Action[] = [];
   for (const l of lines) out.push(await say(l));
   return out;
@@ -524,5 +544,37 @@ describe("9 ธ.ค. 69 — คนอยากเรียนขอรายล�
     expect(t[2]).toContain("App Builder 4 ชม.");
     expect(t.at(-1)).toBe(VOICE.format);
     for (const f of extractRiskyFacts(all(out[1]))) expect(allowedMoneyFigures()).toContain(f);
+  });
+});
+
+describe("12 ธ.ค. 69 — คำถามของต้น: เรียนทำเอง หรือให้พัฒนาระบบให้ · ตอบ Solution · ", () => {
+  it("รู้งานแล้ว → ถามเรียนทำเอง/พัฒนาระบบให้ (มีปุ่ม) ก่อนถามว่าติดตรงไหน", async () => {
+    const out = await chatRaw("ต่ำกว่า 10 ล้าน", "ทำคอนเทนต์");
+    expect(texts(out[1])).toEqual([VOICE.learnOrBuild]);
+    expect(out[1].kind === "multi" && out[1].parts[0].replies?.map((r) => r.title)).toEqual(["เรียนทำเอง", "ให้พัฒนาระบบให้", "ยังไม่แน่ใจ"]);
+  });
+  it("ตอบ 'ให้พัฒนาระบบให้' → ถามเจาะงานต่อ", async () => {
+    const out = await chatRaw("ต่ำกว่า 10 ล้าน", "ทำคอนเทนต์", "ให้พัฒนาระบบให้");
+    expect(texts(out[2])).toEqual([painQuestion("ทำคอนเทนต์", false)]);
+  });
+  it("ตอบ 'ยังไม่แน่ใจ' → ไม่ปิดห้อง ถามเจาะงานต่อ", async () => {
+    const out = await chatRaw("100 ล้านขึ้นไป", "สรุปตัวเลขผู้บริหาร", "ยังไม่แน่ใจ");
+    expect(texts(out[2])).toEqual([painQuestion("สรุปตัวเลขผู้บริหาร", false)]);
+  });
+  it("ตอบ 'เรียนทำเอง' → ไปทางคอร์สตามงาน + ถาม Online/Onsite", async () => {
+    const out = await chatRaw("ต่ำกว่า 10 ล้าน", "ทำคอนเทนต์", "เรียนทำเอง");
+    expect(all(out[2])).toContain(VOICE.selfIntro);
+    expect(texts(out[2]).at(-1)).toBe(VOICE.format);
+  });
+  it("พิมพ์ว่าอยากเรียนเอง (ไม่กดปุ่ม) → ไปทางคอร์ส", async () => {
+    const out = await chatRaw("ต่ำกว่า 10 ล้าน", "ตอบแชท/ตามลูกค้า", "อยากเรียนทำเองครับ");
+    expect(all(out[2])).not.toContain(VOICE.learnOrBuild);
+    expect(texts(out[2]).at(-1)).toMatch(/Online หรือ Onsite/);
+  });
+  it("ถาม 'Solution อะไรบ้างครับ' เป็นข้อความแรก → ตอบว่าทำอะไรได้ แล้วถามงาน (ไม่เลี่ยงไปถาม Pain Point)", async () => {
+    const out = await chatRaw("Solution อะไรบ้างครับ");
+    expect(texts(out[0])[0]).toBe(VOICE.solutions);
+    expect(all(out[0])).not.toContain("Pain Point");
+    expect(texts(out[0])[1]).toBe(VOICE.taskQSmall);
   });
 });

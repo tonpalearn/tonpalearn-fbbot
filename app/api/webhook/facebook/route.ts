@@ -126,8 +126,15 @@ async function processEvent(pageId: string, event: MessagingEvent): Promise<void
     await sendSenderAction(psid, "mark_seen").catch(() => {});
     await sendSenderAction(psid, "typing_on").catch(() => {});
 
-    const action = await handleIncoming({ pageId, psid, text, mid, postbackPayload });
-    await deliver(pageId, psid, action);
+    // ข้อความที่มาซ้อนกันในห้องเดียว → ทำทีละข้อความ ตัวหลังอ่านสถานะที่ตัวแรกบันทึกแล้ว (แชทจริง 11 ธ.ค. 69)
+    const lockKey = `${pageId}:${psid}`;
+    const holder = await store.lockConversation(lockKey);
+    try {
+      const action = await handleIncoming({ pageId, psid, text, mid, postbackPayload });
+      await deliver(pageId, psid, action);
+    } finally {
+      await store.unlockConversation(lockKey, holder);
+    }
     await store.markEventDone(eventKey);
   } catch (err) {
     await store.markEventDone(eventKey, (err as Error).message);

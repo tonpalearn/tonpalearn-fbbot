@@ -28,7 +28,7 @@ export const PRICE_COPY: "original" | "panel" =
 export type Segment = "big" | "small" | "self_learn" | "details" | "open";
 export type QField = "task" | "pain" | "business_type" | "use_case" | "format" | "slot" | "contact";
 /** ช่องที่กำลังรอคำตอบ: ช่องข้อมูล หรือคำถามย่อยจากคำตอบพิเศษ */
-export type Pending = QField | "it_team" | "workflow_task" | "think_reason" | "revenue" | "pref_time";
+export type Pending = QField | "it_team" | "workflow_task" | "think_reason" | "revenue" | "pref_time" | "learn_or_build";
 
 export type Reply = { title: string; payload: string };
 export interface OutPart {
@@ -59,6 +59,8 @@ export interface QualDraft {
   recommended: string[];
   /** ยังไม่มีช่องนัด → ช่วงเวลาที่ลูกค้าสะดวกให้ต้นติดต่อกลับ (9 ธ.ค. 69) */
   prefTime?: string | null;
+  /** เรียนทำเอง / ให้พัฒนาระบบให้ / ยังไม่แน่ใจ — คำถามประจำตัวของต้น (12 ธ.ค. 69) */
+  mode?: "learn" | "build" | "unsure" | null;
 }
 
 /** ลูกค้าไม่บอกช่วงเวลาที่สะดวก */
@@ -139,6 +141,12 @@ export const VOICE = {
   taskQSmallOpen:
     "ขอบคุณครับ ธุรกิจขนาดนี้ส่วนใหญ่ผมช่วยเริ่มจาก ตอบแชทลูกค้า · งานเอกสารและสต็อก · ทำคอนเทนต์\n" +
     "ไม่ทราบตอนนี้อยากเริ่มส่วนไหนก่อนครับ",
+  // คำถามประจำตัวของต้น (พิมพ์เองเกือบคำเดิม 3 ห้อง 9–10 ธ.ค. 69)
+  learnOrBuild: "เรามีบริการทั้งการ Training ให้ทำเอง กับพัฒนาระบบให้เลยครับ ไม่ทราบมีความต้องการลักษณะไหนครับ",
+  // ต้นตอบเองในแชทจริง 12 ธ.ค. 69 ("เราสามารถใช้ AI Agentic ในการสร้าง Solution ตามความต้องการของธุรกิจเลยครับ")
+  solutions:
+    "เราสามารถใช้ AI Agentic สร้าง Solution ตามความต้องการของธุรกิจได้เลยครับ งานที่ทำให้บ่อย เช่น ตอบแชทและตามลูกค้า · สรุปตัวเลขให้ผู้บริหาร · งานเอกสาร จัดซื้อ สต็อก · ทำคอนเทนต์\n" +
+    "มีทั้งสอนให้ทีมทำเอง และพัฒนาระบบให้เลยครับ",
   negotiateTail: "เดี๋ยวผมเข้ามาคุยต่อในแชทนี้ครับ",
   priceDetail: "ค่าบริการจะคิดตาม Scope ของงานครับ ขอเวลาสักครู่ เดี๋ยวผมเข้ามาสรุปแพ็กเกจให้ในแชทนี้ครับ",
   // 3.2 ตัวอย่าง/อ้างอิง
@@ -244,6 +252,7 @@ export const USECASE_BUTTONS = qr(["งานเอกสาร", "ทำคอ�
 export const IT_BUTTONS = qr(["มีทีม IT", "ไม่มี"], "Q_IT");
 export const THINK_BUTTONS = qr(["เรื่องงบ", "เรื่องเวลา", "ไม่แน่ใจว่าช่วยได้"], "Q_THINK");
 export const FORMAT_BUTTONS = qr(["Online", "Onsite"], "Q_FMT");
+export const LEARN_BUILD_BUTTONS = qr(["เรียนทำเอง", "ให้พัฒนาระบบให้", "ยังไม่แน่ใจ"], "Q_LB");
 export const PREF_TIME_BUTTONS = qr(["วันธรรมดา กลางวัน", "วันธรรมดา ช่วงเย็น", "เสาร์–อาทิตย์"], "Q_PREF");
 /** ชื่อปุ่มต้องตรงกับที่ detectAdEntry() จับได้ */
 export const REVENUE_BUTTONS = qr(["ต่ำกว่า 10 ล้าน", "10–100 ล้าน", "100 ล้านขึ้นไป", "อยากเรียน AI เอง"], "Q_REV");
@@ -421,7 +430,8 @@ export type Interjection =
   | "has_it"
   | "tell_case"
   | "can_build"
-  | "course_detail";
+  | "course_detail"
+  | "solutions";
 
 /**
  * "คุยกับบอทหรือคน" — ระวังคำว่าบอทที่เป็นงาน (แชตบอท / LINE bot) ไม่นับ
@@ -461,6 +471,10 @@ export function detectInterjection(text: string, pending: Pending | null, segmen
   const detailWord = /description|detail|outline|syllabus|รายละเอียด|ราบละเอียด|ละเอียด|ข้อมูล|เนื้อหา|สอนอะไร|เรียนอะไร|เรียนยังไง|กี่ชั่วโมง|กี่ชม|ราคา|เท่าไร|เท่าไหร่|ค่าเรียน|เรียนที่ไหน|ออนไลน์|online|onsite/.test(c);
   if ((courseWord && detailWord) || (segment === "self_learn" && /รายละเอียด|ราบละเอียด|ข้อมูล|เนื้อหา|สอนอะไร|เรียนอะไร|description|detail|outline|syllabus/.test(c)))
     return "course_detail";
+
+  // "Solution อะไรบ้าง" / "ทำอะไรได้บ้าง" → ตอบว่าทำอะไรให้ได้ก่อน แล้วค่อยถามต่อ (แชทจริง 12 ธ.ค. 69 บอตเลี่ยงไปถาม Pain Point)
+  if (!courseWord && /solution|โซลูชั่น|โซลูชัน|มีบริการอะไร|บริการอะไรบ้าง|บริการมีอะไร|ทำอะไรได้บ้าง|ช่วยอะไรได้บ้าง|รับทำอะไร|ทำอะไรให้ได้บ้าง/.test(c))
+    return "solutions";
 
   const priceWord = /ราคา|เท่าไร|เท่าไหร่|กี่บาท|ค่าใช้จ่าย|ค่าบริการ|ค่าเรียน|ค่าคอร์ส|แพคเกจ|แพ็กเกจ|แพ็คเกจ|package|งบ/.test(c);
   const asking = /เท่าไร|เท่าไหร่|กี่บาท|ไหม|มั้ย|ยังไง|อย่างไร|เริ่ม|ประมาณ|คิดยังไง|\?|ขอ/.test(c);
@@ -739,6 +753,7 @@ export function buildSummary(
     lines.push(`คอร์สที่บอตแนะนำ: ${d.recommended.map((id) => COURSES.find((c) => c.id === id)?.name ?? id).join(", ")}`);
   }
   if (d.prefTime) lines.push(`สะดวกให้ติดต่อกลับ: ${d.prefTime}`);
+  if (d.mode) lines.push(`ต้องการ: ${d.mode === "learn" ? "เรียนทำเอง" : d.mode === "build" ? "ให้พัฒนาระบบให้" : "ยังไม่แน่ใจ"}`);
   if (d.priceShown) lines.push("ลูกค้าเห็นราคาแล้ว");
   if (d.questions.length) lines.push(`ลูกค้าถามไว้ (ยังไม่มีคนตอบ): ${d.questions.join(" / ")}`);
   lines.push("ถามตอนคุย: ตัดสินใจเองไหม · อยากเห็นผลเมื่อไร");
