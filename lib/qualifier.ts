@@ -134,13 +134,9 @@ export const VOICE = {
   askPrefTimeSelf: "ขอบคุณครับ ไม่ทราบสะดวกเป็นช่วงวันเวลาใดครับ ผมเช็คตารางให้แล้วรีบแจ้งกลับครับ",
   // ลูกค้าเพิ่งบอกธุรกิจ → รับคำก่อน แล้วขอเบอร์ (แชทจริง 11 ธ.ค.: กระโดดไปถามต่อเลยดูห้วน)
   consentConsultAfterInfo: "ขอบคุณครับ ถ้าได้คุยกันสั้น ๆ จะเห็นภาพชัดกว่าในแชทครับ รบกวนขอเบอร์โทรหรือ LINE ไว้ด้วยครับ",
-  // ให้ไอเดียก่อนถาม (9 ธ.ค. 69: ถามโล่ง ๆ แล้วเงียบ 13/23 ห้อง)
-  taskQBigOpen:
-    "ขอบคุณครับ งานที่ผมทำให้ธุรกิจส่วนใหญ่จะเริ่มจาก ตอบแชทและตามลูกค้า · สรุปตัวเลขให้ผู้บริหาร · งานเอกสาร จัดซื้อ สต็อก\n" +
-    "ไม่ทราบตอนนี้อยากเริ่มส่วนไหนก่อนครับ",
-  taskQSmallOpen:
-    "ขอบคุณครับ ธุรกิจขนาดนี้ส่วนใหญ่ผมช่วยเริ่มจาก ตอบแชทลูกค้า · งานเอกสารและสต็อก · ทำคอนเทนต์\n" +
-    "ไม่ทราบตอนนี้อยากเริ่มส่วนไหนก่อนครับ",
+  // ต้นสั่ง 13 ธ.ค. 69: ลูกค้ากดปุ่มยอดขายจากแอด → ทักสั้น ๆ แล้วถามข้อเดียว ห้ามไล่รายการงานแบบภาษา AI
+  hello: "สวัสดีครับ",
+  taskQOpen: "ไม่ทราบว่าต้องการนำ AI มาใช้หรือช่วยด้านใดครับ",
   // คำถามประจำตัวของต้น (พิมพ์เองเกือบคำเดิม 3 ห้อง 9–10 ธ.ค. 69)
   learnOrBuild: "เรามีบริการทั้งการ Training ให้ทำเอง กับพัฒนาระบบให้เลยครับ ไม่ทราบมีความต้องการลักษณะไหนครับ",
   // ต้นตอบเองในแชทจริง 12 ธ.ค. 69 ("เราสามารถใช้ AI Agentic ในการสร้าง Solution ตามความต้องการของธุรกิจเลยครับ")
@@ -366,7 +362,8 @@ export function openingParts(entry: AdEntry): { parts: OutPart[]; pending: Pendi
     case "big":
     case "small":
       // บทเรียนแชทสด: ห้ามบอกราคาก่อนลูกค้าถาม · ข้อความเดียว คำถามเดียว (SCRIPT.smallOpen ใช้ตอนถามราคาเท่านั้น)
-      return { parts: [openTaskPart(entry.segment)], pending: "task" };
+      // ข้อความแรกจากแอด ยังไม่เคยทัก → "สวัสดีครับ" ก่อน แล้วค่อยถาม
+      return { parts: [{ text: VOICE.hello }, openTaskPart(entry.segment)], pending: "task" };
     case "open":
       return { parts: [{ text: VOICE.openHello, replies: REVENUE_BUTTONS }], pending: "revenue" };
     case "self_learn":
@@ -376,11 +373,9 @@ export function openingParts(entry: AdEntry): { parts: OutPart[]; pending: Pendi
   }
 }
 
-/** ข้อความเปิดของคนทำธุรกิจ: ให้ไอเดียว่าเริ่มจากอะไรได้ แล้วถามข้อเดียวพร้อมปุ่ม */
+/** คำถามแรกของคนทำธุรกิจ: ถามข้อเดียวพร้อมปุ่ม (ไม่ไล่รายการงาน — ต้นสั่ง 13 ธ.ค. 69) */
 export function openTaskPart(segment: Segment): OutPart {
-  return segment === "small"
-    ? { text: VOICE.taskQSmallOpen, replies: TASK_BUTTONS_SMALL }
-    : { text: VOICE.taskQBigOpen, replies: TASK_BUTTONS };
+  return { text: VOICE.taskQOpen, replies: segment === "small" ? TASK_BUTTONS_SMALL : TASK_BUTTONS };
 }
 
 export function newDraft(entry: AdEntry, pending: Pending): QualDraft {

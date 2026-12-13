@@ -231,6 +231,22 @@ export async function saveMessage(params: {
   if (error && error.code !== "23505") throw error;
 }
 
+/** ข้อความลูกค้า 2 อันล่าสุด (ใหม่สุดก่อน) — ใช้จับการกดปุ่มซ้ำรัว ๆ */
+export async function recentUserMessages(
+  conversationId: string,
+): Promise<{ content: string; created_at: string }[]> {
+  const { data, error } = await db()
+    .from("messages")
+    .select("content,created_at")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "in")
+    .eq("sender", "user")
+    .order("created_at", { ascending: false })
+    .limit(2);
+  if (error) throw error;
+  return (data ?? []).map((m) => ({ content: String(m.content ?? ""), created_at: String(m.created_at) }));
+}
+
 export async function getHistory(
   conversationId: string,
   turns: number,

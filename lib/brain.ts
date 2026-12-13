@@ -80,6 +80,22 @@ export interface IncomingMessage {
  * จุดเข้าหลัก: รับข้อความหนึ่งชิ้น → คืนสิ่งที่ควรทำ
  * ฟังก์ชันนี้ *บันทึกข้อความขาเข้าเอง* แต่ไม่ส่งข้อความออก — คนเรียกเป็นคนส่ง
  */
+const REPEAT_WINDOW_MS = 2 * 60 * 1000;
+
+/** ข้อความนี้ซ้ำกับข้อความก่อนหน้าของลูกค้าเป๊ะ ภายใน 2 นาที */
+async function isRepeatTap(conversationId: string, text: string): Promise<boolean> {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  try {
+    const [, prev] = await store.recentUserMessages(conversationId);
+    if (!prev) return false;
+    if (prev.content.replace(/\s+/g, " ").trim() !== t) return false;
+    return Date.now() - Date.parse(prev.created_at) < REPEAT_WINDOW_MS;
+  } catch {
+    return false; // เช็กไม่ได้ → ตอบตามปกติ
+  }
+}
+
 export async function handleIncoming(msg: IncomingMessage): Promise<BotAction> {
   const contactId = await store.upsertContact({ pageId: msg.pageId, psid: msg.psid });
   const convo = await store.getOrCreateConversation(msg.pageId, contactId);
@@ -127,6 +143,12 @@ export async function handleIncoming(msg: IncomingMessage): Promise<BotAction> {
   }
 
   const text = msg.text ?? "";
+
+  // ── ชั้น 1: กดปุ่ม/ส่งข้อความเดิมซ้ำรัว ๆ → ตอบครั้งเดียวพอ (แชทจริง 13 ธ.ค. 69: กด "100 ล้านขึ้นไป" 3 ครั้ง
+  //    บอตเอาครั้งที่ 2–3 ไปเป็นคำตอบของคำถามถัดไป)
+  if (await isRepeatTap(convo.id, text)) {
+    return { kind: "silent", reason: "ลูกค้าส่งข้อความเดิมซ้ำติดกัน" };
+  }
 
   // ── ชั้น 2: ปุ่มที่กด (postback) ─────────────────────────────────────
   if (msg.postbackPayload) {

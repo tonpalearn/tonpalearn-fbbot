@@ -32,6 +32,7 @@ vi.mock("@/lib/store", () => ({
   upsertContact: vi.fn(async () => "u1"),
   getOrCreateConversation: vi.fn(async () => state.conversation),
   saveMessage: vi.fn(async () => undefined),
+  recentUserMessages: vi.fn(async () => []),
   updateConversation: vi.fn(async (_id: string, patch: Record<string, unknown>) => {
     state.updates.push(patch);
     Object.assign(state.conversation, patch);

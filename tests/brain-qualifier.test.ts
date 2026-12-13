@@ -22,12 +22,21 @@ const state = {
   savedLeads: [] as Record<string, unknown>[],
   patches: [] as Record<string, unknown>[],
   settings: {} as Record<string, string>,
+  userMsgs: [] as string[],
 };
 
 vi.mock("@/lib/store", () => ({
   upsertContact: vi.fn(async () => "u1"),
   getOrCreateConversation: vi.fn(async () => state.conversation),
-  saveMessage: vi.fn(async () => undefined),
+  saveMessage: vi.fn(async (m: { direction: string; content?: string | null }) => {
+    if (m.direction === "in") state.userMsgs.push(m.content ?? "");
+  }),
+  recentUserMessages: vi.fn(async () =>
+    state.userMsgs
+      .slice(-2)
+      .reverse()
+      .map((content) => ({ content, created_at: new Date().toISOString() })),
+  ),
   updateConversation: vi.fn(async (_id: string, patch: Record<string, unknown>) => {
     state.patches.push(patch);
     Object.assign(state.conversation, JSON.parse(JSON.stringify(patch)));
@@ -123,6 +132,7 @@ function reset() {
   state.savedLeads = [];
   state.patches = [];
   state.settings = {};
+  state.userMsgs = [];
 }
 
 beforeEach(() => {
@@ -137,9 +147,9 @@ beforeEach(() => {
 
 describe("4 ปุ่มยอดขาย → ด่าน 1 ตาม BOT-VOICE (มีปุ่ม)", () => {
   it.each([
-    ["100 ล้านขึ้นไป", VOICE.taskQBigOpen],
-    ["10–100 ล้าน", VOICE.taskQBigOpen],
-    ["ต่ำกว่า 10 ล้าน", VOICE.taskQSmallOpen], // บทเรียนแชทสด: ไม่บอกราคาก่อนลูกค้าถาม
+    ["100 ล้านขึ้นไป", VOICE.hello],
+    ["10–100 ล้าน", VOICE.hello],
+    ["ต่ำกว่า 10 ล้าน", VOICE.hello], // บทเรียนแชทสด: ไม่บอกราคาก่อนลูกค้าถาม
     ["อยากเรียน AI เอง", SCRIPT.selfOpen],
   ])("%s", async (button, first) => {
     const out = await say(button);
@@ -365,6 +375,17 @@ describe("ส่งไฟล์มา", () => {
   });
 });
 
+describe("กดปุ่มยอดขายรัว ๆ (แชทจริง 13 ธ.ค. 69)", () => {
+  it("กด 100 ล้านขึ้นไป 3 ครั้ง → สวัสดีครับ + คำถามเดียว แล้วเงียบ ไม่เอาครั้งที่ 2–3 ไปตอบคำถามถัดไป", async () => {
+    const out = await chatRaw("100 ล้านขึ้นไป", "100 ล้านขึ้นไป", "100 ล้านขึ้นไป");
+    expect(texts(out[0])).toEqual([VOICE.hello, VOICE.taskQOpen]);
+    expect(out[1].kind).toBe("silent");
+    expect(out[2].kind).toBe("silent");
+    expect((state.conversation.lead_draft as { pending?: string }).pending).toBe("task");
+    expect(all(out[0])).not.toMatch(/สรุปตัวเลข|Pain Point/);
+  });
+});
+
 describe("ทักเข้ามาเอง ไม่ได้กดปุ่มแอด (บทเรียนแชทสด 18 พ.ย. 69)", () => {
   it("ทักทายเฉย ๆ → ข้อความเดียว ถามยอดขาย + 4 ปุ่ม · กดปุ่มแล้วเข้าโฟลว์ปกติ", async () => {
     const out = await chat("สวัสดีครับ", "100 ล้านขึ้นไป");
@@ -375,7 +396,7 @@ describe("ทักเข้ามาเอง ไม่ได้กดปุ่
       "100 ล้านขึ้นไป",
       "อยากเรียน AI เอง",
     ]);
-    expect(texts(out[1])).toEqual([VOICE.taskQBigOpen]);
+    expect(texts(out[1])).toEqual([VOICE.taskQOpen]);
     expect(state.conversation.state).toBe("collecting_lead");
   });
 
@@ -402,7 +423,7 @@ describe("ทักเข้ามาเอง ไม่ได้กดปุ่
 
   it("ทักทาย แล้วพิมพ์ยอดขายเอง", async () => {
     const out = await chat("สนใจครับ", "ประมาณ 50 ล้าน");
-    expect(texts(out[1])).toEqual([VOICE.taskQBigOpen]);
+    expect(texts(out[1])).toEqual([VOICE.taskQOpen]);
   });
 
   it("ทักทาย แล้วเล่างานแทนการตอบยอดขาย → ถือเป็นงาน แล้วถามต่อ", async () => {

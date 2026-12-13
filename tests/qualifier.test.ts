@@ -56,7 +56,7 @@ describe("detectAdEntry — ปุ่มยอดขายจริง", () => {
 describe("ด่าน 1 ตาม BOT-VOICE: คำถามแรกแบบมีปุ่ม", () => {
   it("กลุ่ม 10M+ ถามงานก่อน พร้อม 5 ปุ่ม · ไม่ถามขนาดทีม", () => {
     const o = openingParts({ segment: "big", button: "x", revenueBand: null });
-    expect(o.parts).toEqual([{ text: VOICE.taskQBigOpen, replies: TASK_BUTTONS }]);
+    expect(o.parts).toEqual([{ text: VOICE.hello }, { text: VOICE.taskQOpen, replies: TASK_BUTTONS }]);
     expect(o.pending).toBe("task");
     expect(JSON.stringify(o)).not.toMatch(/กี่คน/);
   });
@@ -64,9 +64,9 @@ describe("ด่าน 1 ตาม BOT-VOICE: คำถามแรกแบบ�
   it("กลุ่ม <10M: ประโยคราคา 14,000 ของต้น + คำถามแยกเป็นข้อความที่ 2 (มีปุ่มอยากเรียนเอง)", () => {
     const o = openingParts({ segment: "small", button: "x", revenueBand: null });
     // บทเรียนแชทสด 18 พ.ย.: ข้อความเดียว ไม่มีราคาก่อนลูกค้าถาม
-    expect(o.parts).toHaveLength(1);
-    expect(o.parts[0].text).not.toContain("14,000");
-    expect(o.parts[0].replies?.map((r) => r.title)).toContain("อยากเรียนเอง");
+    expect(o.parts).toHaveLength(2);
+    expect(JSON.stringify(o.parts)).not.toContain("14,000");
+    expect(o.parts[1].replies?.map((r) => r.title)).toContain("อยากเรียนเอง");
   });
 
   it("ทุกปุ่มยาวไม่เกิน 20 ตัวอักษร (ลิมิต Messenger) และไม่ถูกตัด", () => {
