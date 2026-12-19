@@ -291,7 +291,7 @@ if (!EMPTY) {
     msgs: [
       ["user", "ตอบแชท/ตามลูกค้า", null, dayAgo(6.2)],
       ["bot", "ตอนนี้ทำงานนี้กันยังไงครับ", "qualifier:pain", dayAgo(6.2)],
-      ["bot", "เล่าให้ฟังสั้น ๆ ก็ได้ครับ ถ้าสะดวกพิมพ์ว่า เล่าเลย", "followup:kho_case", dayAgo(6)],
+      ["bot", "ถ้าสนใจลักษณะนี้ ลองคุยรายละเอียดได้ครับ เผื่อได้แนวทางที่ใกล้เคียงกับความต้องการ", "followup:kho_case", dayAgo(6)],
     ],
   });
   addLead(c9, { name: "ภาณุวัฒน์ ศรีวงศ์", status: "contacted", segment: "small", created_at: dayAgo(6.2), interest: "ตอบแชท/ตามลูกค้า", qualification: { button: "ต่ำกว่า 10 ล้าน", fields: { task: "ตอบแชท/ตามลูกค้า" } } });

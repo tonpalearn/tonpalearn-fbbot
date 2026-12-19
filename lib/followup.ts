@@ -16,14 +16,12 @@ import { sendQuickReplies, sendText } from "./facebook";
 import {
   FORMAT_BUTTONS,
   PREF_UNSPECIFIED,
-  CASES,
   FREE_CALL_LINE,
   FREE_FIRST_CALL,
   TASK_BUTTONS,
   TASK_BUTTONS_SMALL,
   THINK_BUTTONS,
   isQualDraft,
-  pickCase,
   roundTwoDraft,
   slotButtons,
   usableSlots,
@@ -49,6 +47,9 @@ export function inQuietHours(now: Date): boolean {
 }
 
 export const PREF_WAIT_TEXT = "หากสะดวก สามารถเล่าความต้องการในนี้เบื้องต้นไว้ก่อนได้เลยนะครับ";
+
+/** ต้นสั่ง 19 ธ.ค. 69 คำต่อคำ: ไม่ยกเคส (เคยยกเคสที่ไม่เกี่ยวกับงานลูกค้า) และไม่สั่งให้ "พิมพ์ว่า …" */
+export const TALK_DETAIL_TEXT = "ถ้าสนใจลักษณะนี้ ลองคุยรายละเอียดได้ครับ เผื่อได้แนวทางที่ใกล้เคียงกับความต้องการ";
 
 export type FollowupVariant = "ka_first" | "kho_case" | "kho2_offer" | "kho3_seen_case" | "kha_price" | "ngo_self" | "pref_wait";
 
@@ -101,20 +102,10 @@ export function pickFollowup(
           parts: [{ text: `${head}\n${free}สะดวก ${slots[0]} หรือ ${slots[1]} ครับ`, replies: slotButtons(slots) }],
           patch: { pending: "slot", meetingOffered: true, offeredSlots: slots },
         }
-      : { variant: "kho3_seen_case", parts: [{ text: `${head}\n${free}ถ้าสะดวกคุย พิมพ์ว่า คุย ได้เลยครับ` }] };
+      : { variant: "kho3_seen_case", parts: [{ text: `${head}\n${free}ถ้าสะดวกคุย บอกได้เลยครับ` }] };
   }
   if (d.fields.pain || d.fields.task) {
-    const key = d.fields.business_type ? pickCase(d.fields.business_type).key : "agent";
-    return {
-      variant: "kho_case",
-      parts: [
-        {
-          text:
-            `งานที่เล่าไว้ ผมนึกถึงเคส${CASES[key].label}ที่คล้ายกันครับ\n` +
-            "ถ้าสนใจผมเล่าให้ฟังสั้น ๆ ได้ พิมพ์ว่า เล่าเลย ได้ครับ",
-        },
-      ],
-    };
+    return { variant: "kho_case", parts: [{ text: TALK_DETAIL_TEXT }] };
   }
   return {
     variant: "ka_first",

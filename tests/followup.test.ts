@@ -76,13 +76,22 @@ describe("pickFollowup — เลือก 1 ใน ก–ง ตามสิ่
     expect(f.variant).toBe("ka_first");
     expect(f.parts[0].replies).toEqual(TASK_BUTTONS);
   });
-  it("ข. รู้งานแล้ว ยังไม่เห็นเคส → ชวนพิมพ์ 'เล่าเลย' (ไม่ใส่คำลูกค้า)", () => {
+  it("ข. รู้งานแล้ว ยังไม่เห็นเคส → ชวนคุยรายละเอียด (คำต้น 19 ธ.ค. 69) ไม่ยกเคส ไม่ใส่คำลูกค้า", () => {
     const d = base();
     d.fields.pain = "คำของลูกค้า xyz";
     const f = pickFollowup(d, []);
     expect(f.variant).toBe("kho_case");
-    expect(f.parts[0].text).toContain("เล่าเลย");
-    expect(f.parts[0].text).not.toContain("xyz");
+    expect(f.parts).toEqual([{ text: "ถ้าสนใจลักษณะนี้ ลองคุยรายละเอียดได้ครับ เผื่อได้แนวทางที่ใกล้เคียงกับความต้องการ" }]);
+    // รู้ธุรกิจแล้วก็ยังใช้ประโยคเดียวกัน
+    d.fields.business_type = "โรงงาน";
+    expect(pickFollowup(d, []).parts).toEqual(f.parts);
+  });
+  it("ไม่มีข้อความตามต่อแบบไหนสั่งให้ลูกค้า 'พิมพ์ว่า …'", () => {
+    const seen = base();
+    seen.caseShown = true;
+    const task = base();
+    task.fields.task = "เอกสาร/จัดซื้อ/สต็อก";
+    for (const d of [base(), seen, task]) expect(pickFollowup(d, []).parts[0].text).not.toContain("พิมพ์ว่า");
   });
   it("ข2. ได้ข้อเสนอนัดแล้ว → ไม่ลอกข้อความชวนนัดเดิม", () => {
     const d = base();
