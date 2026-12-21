@@ -262,6 +262,23 @@ describe("ไม่ยกเคสที่ไม่ตรงธุรกิจ 
   });
 });
 
+describe("ลูกค้าขอเอกสาร → ส่งต่อต้น (แชทจริง 21 ธ.ค. 69)", () => {
+  it("กลุ่มอยากเรียนถาม 'มีอะไรให้อ่านก่อนไหม ?' → คำต้น + ส่งต่อ ไม่ขอเบอร์", async () => {
+    const out = await chatRaw("อยากเรียน AI เอง", "มีอะไรให้อ่านก่อนไหม ?");
+    expect(out[1]).toMatchObject({ kind: "handoff" });
+    expect(texts(out[1])).toEqual([VOICE.docsHandoff]);
+  });
+  it("กลุ่มที่ปรึกษากลางทาง 'ขอเอกสารหน่อยครับ' → ส่งต่อ", async () => {
+    const out = await chatRaw("100 ล้านขึ้นไป", "ขอเอกสารหน่อยครับ");
+    expect(out[1]).toMatchObject({ kind: "handoff" });
+    expect(texts(out[1])).toEqual([VOICE.docsHandoff]);
+  });
+  it("กดปุ่ม 'เอกสาร/จัดซื้อ/สต็อก' ยังเดินโฟลว์ตามเดิม", async () => {
+    const out = await chatRaw("100 ล้านขึ้นไป", "เอกสาร/จัดซื้อ/สต็อก");
+    expect(out[1].kind).not.toBe("handoff");
+  });
+});
+
 describe("(c) ถามว่าเป็นบอทไหม → ตอบตรงว่าเป็นระบบตอบอัตโนมัติ แล้วส่งต่อ", () => {
   it("กลางโฟลว์", async () => {
     const out = await chat("100 ล้านขึ้นไป", "นี่บอทตอบเหรอครับ");

@@ -150,6 +150,8 @@ export const VOICE = {
     "ขอทราบลักษณะธุรกิจได้ไหมครับ จะพอแนะนำได้ว่าตัวอย่างของการ implement จะเข้าไปช่วยงานอะไร แล้วเห็นผลยังไงครับ\nภาพรวมผลงานที่ผ่านมาอยู่ที่ tonpalearn.com/portfolio ครับ",
   casePrivacy: "ชื่อลูกค้าผมไม่เปิดในแชทนะครับ ภาพรวมงานอื่นอยู่ที่ tonpalearn.com/portfolio",
   caseInviteSlotLead: "ถ้าอยากฟังว่าทำยังไง คุยกันสัก 30 นาทีครับ",
+  /** ลูกค้าขอเอกสาร → ส่งต่อต้น · คำที่ต้นตอบเองในแชทจริง 21 ธ.ค. 69 (ตัดช่องว่างเกิน) */
+  docsHandoff: "ยินดีครับ สักครู่ผมทำการส่งเอกสารเบื้องต้นให้นะครับ",
   /** ลูกค้าขอตัวอย่าง แต่ไม่มีเคสตรงธุรกิจ → ไม่ยกเคสอื่น ชวนคุยแทน · คำต้นคำต่อคำ (21 ธ.ค. 69) แล้วส่งต่อต้น */
   caseNone: "ยินดีครับ ไม่ทราบสะดวกเรียนสายเป็นโทรศัพท์ หรือ Online Meeting ไหมครับ เพื่อให้ได้รายละเอียดที่ตรงความต้องการที่สุดครับ",
   oldCustomerContact: "เรื่องนี้ผมต้องถามลูกค้าก่อนครับ เดี๋ยวเข้ามาคุยต่อในแชทนี้",
@@ -414,6 +416,7 @@ export function isQualDraft(v: unknown): v is QualDraft {
 // ── ข้อความแทรก (จับด้วยโค้ด ก่อนเรียกโมเดล) ──────────────────────────────────
 export type Interjection =
   | "is_bot"
+  | "docs"
   | "old_customer"
   | "decline"
   | "appointment"
@@ -448,10 +451,25 @@ export function isBotQuestion(text: string): boolean {
   );
 }
 
+/**
+ * ลูกค้าขอเอกสาร/ของให้อ่าน → ส่งต่อต้น (ต้นสั่ง 21 ธ.ค. 69 · แชทจริง "มีอะไรให้อ่านก่อนไหม ?" บอตตอบชื่อคอร์สแล้วขอเบอร์)
+ * ต้องมีคำขอ (ขอ/อยากได้/ส่ง…ให้/มี…ไหม) — ปุ่มงาน "เอกสาร/จัดซื้อ/สต็อก" หรือเล่าว่างานเอกสารเยอะ ไม่นับ
+ */
+export function isDocsRequest(text: string): boolean {
+  const c = normalize(text).replace(/\s+/g, "");
+  const doc = "(เอกสาร|ไฟล์|โบรชัวร์|โบชัวร์|brochure|pdf|สไลด์|slide|proposal|โปรไฟล์บริษัท|companyprofile|profileบริษัท|อะไรให้อ่าน|ไรให้อ่าน|ให้อ่าน)";
+  return (
+    new RegExp(`(ขอ|อยากได้)(ดู)?.{0,8}${doc}`).test(c) ||
+    new RegExp(`ส่ง.{0,8}${doc}.{0,10}(ให้|หน่อย|ได้|ไหม|มั้ย|\\?)`).test(c) ||
+    new RegExp(`มี.{0,8}${doc}.{0,10}(ไหม|มั้ย|บ้าง|\\?)`).test(c)
+  );
+}
+
 export function detectInterjection(text: string, pending: Pending | null, segment?: Segment): Interjection | null {
   const t = normalize(text);
   const c = t.replace(/\s+/g, "");
   if (isBotQuestion(text)) return "is_bot";
+  if (isDocsRequest(text)) return "docs";
   if (/ติดต่อลูกค้าเก่า|ขอเบอร์ลูกค้า|คุยกับลูกค้า(เก่า|ที่เคยทำ)|ขอคุยกับลูกค้า/.test(c)) return "old_customer";
 
   const personal = pending === "contact";

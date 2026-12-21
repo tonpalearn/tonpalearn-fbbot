@@ -23,6 +23,7 @@ import {
   newDraft,
   openingParts,
   pickCase,
+  isDocsRequest,
   shareCase,
   priceText,
   roundTwoDraft,
@@ -301,4 +302,15 @@ describe("โจทย์ละเอียดหลายคำถาม (แ�
     const { isRichBrief } = await import("@/lib/qualifier-flow");
     expect(isRichBrief("ราคาเท่าไหร่ครับ")).toBe(false);
   });
+});
+
+describe("ลูกค้าขอเอกสาร → ส่งต่อต้น (ต้นสั่ง 21 ธ.ค. 69)", () => {
+  it.each(["มีอะไรให้อ่านก่อนไหม ?", "ขอเอกสารหน่อยครับ", "มีเอกสารไหมคะ", "ขอดูโบรชัวร์ได้ไหม", "ส่งไฟล์รายละเอียดให้หน่อยครับ", "มี pdf ไหมครับ", "ขอ company profile"])(
+    "%s → ส่งต่อ",
+    (t) => expect(isDocsRequest(t)).toBe(true),
+  );
+  it.each(["เอกสาร/จัดซื้อ/สต็อก", "งานเอกสารเยอะมาก ทำมือทั้งหมด", "อยากให้ AI ช่วยอ่านเอกสารสัญญา", "คีย์เอกสารซ้ำหลายรอบ"])(
+    "%s → ไม่ใช่การขอเอกสาร",
+    (t) => expect(isDocsRequest(t)).toBe(false),
+  );
 });

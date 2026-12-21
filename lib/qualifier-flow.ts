@@ -367,6 +367,8 @@ export async function continueQualifier(convo: Conversation, ctx: QualCtx, text:
     case "is_bot":
       // ต้องตอบตรงเสมอว่าเป็นระบบตอบอัตโนมัติ แล้วส่งต่อต้นทันที
       return finishQualifier(convo, ctx, d, "ลูกค้าถามว่าคุยกับบอทหรือคน", [{ text: VOICE.isBot }]);
+    case "docs":
+      return finishQualifier(convo, ctx, d, "ลูกค้าขอเอกสาร/ของให้อ่าน", [{ text: VOICE.docsHandoff }]);
     case "old_customer":
       return finishQualifier(convo, ctx, d, "ลูกค้าขอติดต่อลูกค้าเก่า (บอตรับปากไม่ได้)", [{ text: VOICE.oldCustomerContact }]);
     case "decline":

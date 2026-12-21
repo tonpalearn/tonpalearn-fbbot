@@ -26,7 +26,7 @@ import * as store from "./store";
 import { getUserProfile } from "./facebook";
 import { newChatAlert, notifyOwner } from "./notify";
 import type { Conversation } from "./store";
-import { VOICE, detectAdEntry, isBotQuestion, isLikelyName, isQualDraft, looksLikeQuestion, type OutPart } from "./qualifier";
+import { VOICE, detectAdEntry, isBotQuestion, isDocsRequest, isLikelyName, isQualDraft, looksLikeQuestion, type OutPart } from "./qualifier";
 import { continueQualifier, finishQualifier, startOpenQualifier, startQualifier } from "./qualifier-flow";
 
 export type BotAction =
@@ -160,6 +160,10 @@ export async function handleIncoming(msg: IncomingMessage): Promise<BotAction> {
   const inQualifierNow = convo.state === "collecting_lead" && isQualDraft(convo.lead_draft);
   if (isBotQuestion(text) && !inQualifierNow) {
     return { kind: "handoff", text: VOICE.isBot, reason: "ลูกค้าถามว่าคุยกับบอทหรือคน" };
+  }
+  // ลูกค้าขอเอกสาร/ของให้อ่าน (นอกโฟลว์คัดลูกค้า) → ส่งต่อต้น (ต้นสั่ง 21 ธ.ค. 69)
+  if (isDocsRequest(text) && !inQualifierNow) {
+    return { kind: "handoff", text: VOICE.docsHandoff, reason: "ลูกค้าขอเอกสาร/ของให้อ่าน" };
   }
 
   // ── ชั้น 2: คำสั่งพิเศษ ──────────────────────────────────────────────
