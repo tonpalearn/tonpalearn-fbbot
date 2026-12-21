@@ -150,6 +150,8 @@ export const VOICE = {
     "ขอทราบลักษณะธุรกิจได้ไหมครับ จะพอแนะนำได้ว่าตัวอย่างของการ implement จะเข้าไปช่วยงานอะไร แล้วเห็นผลยังไงครับ\nภาพรวมผลงานที่ผ่านมาอยู่ที่ tonpalearn.com/portfolio ครับ",
   casePrivacy: "ชื่อลูกค้าผมไม่เปิดในแชทนะครับ ภาพรวมงานอื่นอยู่ที่ tonpalearn.com/portfolio",
   caseInviteSlotLead: "ถ้าอยากฟังว่าทำยังไง คุยกันสัก 30 นาทีครับ",
+  /** ลูกค้าขอตัวอย่าง แต่ไม่มีเคสตรงธุรกิจ → บอกตรง ไม่ยกเคสอื่น (21 ธ.ค. 69) */
+  caseNone: "ธุรกิจแบบนี้ผมยังไม่มีเคสที่ตรงให้เล่าครับ ถ้าได้คุยกันจะดูให้ว่า AI ช่วยงานส่วนไหนได้\nภาพรวมงานอื่นอยู่ที่ tonpalearn.com/portfolio",
   oldCustomerContact: "เรื่องนี้ผมต้องถามลูกค้าก่อนครับ เดี๋ยวเข้ามาคุยต่อในแชทนี้",
   // 3.3 SI
   si1: "เป็นที่ปรึกษาเป็นหลักครับ ส่วนใหญ่ผมโค้ชให้ทีมคุณทำเอง ระบบจะเป็นของทีมคุณ ไม่ต้องพึ่งผมตลอด",
@@ -278,27 +280,28 @@ export const CASE_SHARE: Record<CaseKey, string> = {
   insurance: "งานคล้ายกันที่ผมทำคือบริษัทประกันครับ ย้ายระบบหลักไปตัวใหม่ โดยมี AI ช่วยไล่ตรวจข้อมูล",
   agent: "ที่ผมทำให้หลายองค์กรแล้วคือคลัง Agent กลางครับ ให้ทุกแผนกเรียกใช้ความรู้ชุดเดียวกัน",
 };
-const MILL_OTHER_SHARE =
-  "ที่ใกล้สุดที่ผมมีคือโรงสีครับ คนละอุตสาหกรรมกัน แต่งานคล้ายกัน คือที่เคยกรอกมือในระบบเก่าทุกเดือน กำลังย้ายขึ้นระบบใหม่ทีละส่วน";
-export function shareCase(business: string): { key: CaseKey; text: string } {
-  const c = pickCase(business);
-  if (c.key === "mill" && c.text === MILL_OTHER_INDUSTRY) return { key: c.key, text: MILL_OTHER_SHARE };
-  return { key: c.key, text: CASE_SHARE[c.key] };
+/**
+ * เล่าเคสเฉพาะเมื่อตรงธุรกิจลูกค้า (ต้นสั่ง 21 ธ.ค. 69: "ไม่ต้องยกเคสถ้าไม่ตรงธุรกิจ")
+ * เดิมโรงงานอื่นได้เคสโรงสี และธุรกิจที่ไม่เข้ากลุ่มได้คลัง Agent → เลิกแล้ว · ไม่ตรง = null
+ */
+export function shareCase(business: string, work = ""): { key: CaseKey; text: string } | null {
+  const c = pickCase(business, work);
+  return c ? { key: c.key, text: CASE_SHARE[c.key] } : null;
 }
 
-/** โรงงานคนละอุตสาหกรรมกับโรงสี → บอกตรง ๆ (BOT-VOICE 3.2 วงรอบ 2) */
-const MILL_OTHER_INDUSTRY =
-  "มีครับ ที่ใกล้สุดที่ผมมีตอนนี้คือโรงสี คนละอุตสาหกรรมกัน งานที่เคยกรอกมือในระบบเก่าทุกเดือน กำลังย้ายขึ้นระบบใหม่ทีละส่วน";
-
-export function pickCase(business: string): { key: CaseKey; text: string } {
+export function pickCase(business: string, work = ""): { key: CaseKey; text: string } | null {
   const t = (business ?? "").toLowerCase();
-  if (/โรงงาน|ผลิต|โรงสี|เกษตร|แปรรูป|คลังสินค้า|โกดัง|factory/.test(t)) {
-    const same = /โรงสี|ข้าว/.test(t);
-    return { key: "mill", text: same ? CASES.mill.text : MILL_OTHER_INDUSTRY };
-  }
-  if (/กลุ่มบริษัท|หลายบริษัท|หลายสาขา|บัญชี|การเงิน|กระแสเงินสด/.test(t)) return { key: "group", text: CASES.group.text };
-  if (/ประกัน|ไฟแนนซ์|ธนาคาร|ย้ายระบบ|ระบบเก่า/.test(t)) return { key: "insurance", text: CASES.insurance.text };
-  return { key: "agent", text: CASES.agent.text };
+  if (/โรงสี|ข้าว/.test(t)) return { key: "mill", text: CASES.mill.text };
+  if (/กลุ่มบริษัท|หลายบริษัท|หลายสาขา|ในเครือ|holding/.test(t)) return { key: "group", text: CASES.group.text };
+  if (/ประกัน/.test(t)) return { key: "insurance", text: CASES.insurance.text };
+  // คลัง Agent ไม่ใช่ธุรกิจ — ยกได้เฉพาะเมื่อลูกค้าพูดถึงงานคลังความรู้หลายแผนกเอง
+  if (agentWork(`${t} ${work}`)) return { key: "agent", text: CASES.agent.text };
+  return null;
+}
+
+/** งานที่ตรงกับเคสคลัง Agent กลางจริง (คำกว้างอย่าง "เอกสาร" "ทีม" ไม่นับ — แชทจริง 20 ธ.ค.) */
+export function agentWork(text: string): boolean {
+  return /agent|เอเจน|คลังความรู้|ฐานความรู้|คู่มือ|หลายแผนก|ทุกแผนก|ข้ามแผนก|ถามตอบภายใน/i.test(text);
 }
 
 // ── ข้อความชวนนัด (มี/ไม่มีช่องเวลาว่าง) ─────────────────────────────────────

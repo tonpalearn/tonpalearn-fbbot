@@ -173,10 +173,9 @@ describe("กลุ่ม 10M+ ถาม 4 ข้อ → ส่งต่อต�
     expect(texts(out[1])).toEqual([painQuestion("งานในโรงงาน", false)]);
     expect(texts(out[1])[0]).toContain("รายงานผลิต"); // ถามเจาะตามงาน ไม่ยกคำลูกค้าใส่ "…"
     expect(texts(out[2])).toEqual([VOICE.businessType]);
-    expect(texts(out[3])[0]).toContain("ที่ใกล้สุดที่ผมมีคือโรงสีครับ คนละอุตสาหกรรมกัน");
-    expect(texts(out[3])[0]).not.toMatch(/^มีครับ/); // ไม่มีใครถาม ห้ามตอบ "มีครับ"
+    // โรงงานอาหารแช่แข็ง ไม่ตรงเคสไหน → ไม่ยกโรงสี (ต้นสั่ง 21 ธ.ค. 69) · ขอเบอร์เลย
     // ต้นสั่ง 12 ธ.ค. 69: ขอเบอร์ก่อน → ได้เบอร์แล้วถาม "ขอบคุณครับ ไม่ทราบว่าสะดวกให้ติดต่อกลับเป็นช่วงเวลาใดดีครับ"
-    expect(texts(out[3])[1]).toBe(VOICE.consentConsult);
+    expect(texts(out[3])).toEqual([VOICE.consentConsultAfterInfo]);
     expect(texts(out[4])).toEqual(["ขอบคุณครับ ไม่ทราบว่าสะดวกให้ติดต่อกลับเป็นช่วงเวลาใดดีครับ"]);
     // ไม่ส่ง "ผมจะใช้ติดต่อเรื่องนี้เท่านั้น" แยกอีกข้อความ
     expect(out[5]).toMatchObject({ kind: "handoff", text: "ได้ครับ เดี๋ยวผมติดต่อกลับไปช่วงวันธรรมดา ช่วงเย็นนะครับ" });
@@ -227,8 +226,9 @@ describe("(b) เจ้าของโรงงานถามตัวอย่
     const o2 = await chat("10–100 ล้าน", "งานในโรงงาน", "มีตัวอย่างไหมครับ", "โรงงานฉีดพลาสติก");
     expect(texts(o2[2])).toEqual([VOICE.detailsUnknown]);
     const ex = texts(o2[3]);
-    expect(ex[0]).toContain("คนละอุตสาหกรรมกัน");
-    expect(ex[0]).toContain(VOICE.casePrivacy);
+    // ไม่มีเคสตรงธุรกิจ → บอกตรง ไม่ยกโรงสี (21 ธ.ค. 69)
+    expect(ex[0]).toBe(VOICE.caseNone);
+    expect(ex[0]).not.toContain("โรงสี");
     expect(ex[1]).toContain(FREE_CALL_LINE);
     expect(out.length).toBe(4);
 
@@ -244,6 +244,19 @@ describe("(b) เจ้าของโรงงานถามตัวอย่
     expect(out[2].kind).toBe("handoff");
     expect(texts(out[2])).toEqual([`${CASES.insurance.text}\n${VOICE.casePrivacy}`, expect.stringContaining(VOICE.askPrefTime)]);
     expect(all(out[2])).toContain(FREE_CALL_LINE);
+  });
+});
+
+describe("ไม่ยกเคสที่ไม่ตรงธุรกิจ (แชทจริง 20 ธ.ค. 69)", () => {
+  it("เอกสาร/จัดซื้อ/สต็อก + โรงอาหาร → ไม่เล่าคลัง Agent ไปขอเบอร์เลย", async () => {
+    const out = await chat("100 ล้านขึ้นไป", "เอกสาร/จัดซื้อ/สต็อก", "บริหารสินค้า หน้างาน ยากครับ", "ธุรกิจโรงอาหาร");
+    const last = all(out[3]);
+    expect(last).not.toMatch(/คลัง Agent|โรงสี|กลุ่มบริษัท|บริษัทประกัน/);
+    expect(last).toContain(VOICE.consentConsultAfterInfo);
+  });
+  it("โรงสี → ยังเล่าเคสโรงสีตามเดิม", async () => {
+    const out = await chat("100 ล้านขึ้นไป", "งานในโรงงาน", "นับสต็อก", "โรงสีข้าว");
+    expect(all(out[3])).toContain(CASE_SHARE.mill);
   });
 });
 

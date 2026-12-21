@@ -23,6 +23,7 @@ import {
   newDraft,
   openingParts,
   pickCase,
+  shareCase,
   priceText,
   roundTwoDraft,
   sanitizeExtracted,
@@ -87,7 +88,7 @@ describe("กติกาเสียง (BOT-VOICE ข้อ 1)", () => {
   it("ไม่มีเคสยานยนต์ (ต้นไม่อนุมัติ) — มีแค่ 4 เคสในสคริปต์", () => {
     expect(Object.keys(CASES)).toEqual(["mill", "group", "insurance", "agent"]);
     expect(JSON.stringify(Q)).not.toMatch(/Automotive|ยานยนต์/);
-    expect(pickCase("ศูนย์บริการรถยนต์").key).toBe("agent");
+    expect(pickCase("ศูนย์บริการรถยนต์")).toBeNull();
   });
   it("ราคาด่าน 5 ใช้คำต้นเป็นค่าเริ่มต้น", () => {
     expect(priceText()).toBe(SCRIPT.price);
@@ -99,14 +100,20 @@ describe("กติกาเสียง (BOT-VOICE ข้อ 1)", () => {
 describe("เคสตามธุรกิจ (สคริปต์ด่าน 3 คำต่อคำ)", () => {
   it.each([
     ["โรงสีข้าว", "mill", CASES.mill.text],
-    ["โรงงานฉีดพลาสติก", "mill", "คนละอุตสาหกรรมกัน"],
     ["กลุ่มบริษัท 5 บริษัท", "group", CASES.group.text],
     ["ประกันภัย", "insurance", CASES.insurance.text],
-    ["คลินิกความงาม", "agent", CASES.agent.text],
   ])("%s → %s", (biz, key, text) => {
     const c = pickCase(biz);
-    expect(c.key).toBe(key);
-    expect(c.text).toContain(text);
+    expect(c?.key).toBe(key);
+    expect(c?.text).toBe(text);
+  });
+  // ต้นสั่ง 21 ธ.ค. 69: ไม่ต้องยกเคสถ้าไม่ตรงธุรกิจ (แชทจริง 20 ธ.ค. โรงอาหาร → บอตยกคลัง Agent)
+  it.each(["โรงงานฉีดพลาสติก", "คลินิกความงาม", "ธุรกิจโรงอาหาร", "บัญชี", "ร้านอาหาร"])("%s → ไม่ยกเคส", (biz) => {
+    expect(pickCase(biz, "เอกสาร/จัดซื้อ/สต็อก บริหารสินค้า หน้างาน ยาก")).toBeNull();
+    expect(shareCase(biz, "ตอบแชท/ตามลูกค้า ทีมงานตอบไม่ทัน")).toBeNull();
+  });
+  it("คลัง Agent ยกได้เมื่อลูกค้าพูดถึงงานคลังความรู้หลายแผนกเอง", () => {
+    expect(pickCase("โรงพยาบาล", "อยากให้ทุกแผนกค้นคู่มือได้")?.key).toBe("agent");
   });
   it("โรงสียัง 'กำลัง' ย้าย ห้ามเปลี่ยนเป็นเสร็จแล้ว", () => {
     expect(CASES.mill.text).toContain("กำลังย้าย");

@@ -45,6 +45,7 @@ import {
   priceText,
   painQuestion,
   shareCase,
+  agentWork,
   wantsToLearn,
   businessFromText,
   isGreetingOnly,
@@ -204,13 +205,14 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
 
   const slots = await getSlots();
   if (!d.caseShown && d.fields.business_type) {
-    // ลูกค้าถามหาตัวอย่างเอง → "มีครับ …" · บอตเล่าเอง → "งานคล้ายกันที่ผมทำ …"
-    const c = d.wantCase ? pickCase(d.fields.business_type) : shareCase(d.fields.business_type);
+    // ลูกค้าถามหาตัวอย่างเอง → "มีครับ …" · บอตเล่าเอง → "งานคล้ายกันที่ผมทำ …" · ไม่ตรงธุรกิจ = ไม่ยกเคส (21 ธ.ค. 69)
+    const work = `${d.fields.task ?? ""} ${d.fields.pain ?? ""}`;
+    const c = d.wantCase ? pickCase(d.fields.business_type, work) : shareCase(d.fields.business_type, work);
     d.caseShown = true;
-    d.caseKey = c.key;
+    d.caseKey = c?.key ?? null;
     if (d.wantCase) {
       // ลูกค้าถามหาตัวอย่างเอง → เคส + เรื่องชื่อลูกค้าในข้อความเดียว แล้วชวนนัด (ไม่ส่งซ้อน 3 ข้อความ)
-      lead = [...lead, { text: `${c.text}\n${VOICE.casePrivacy}` }];
+      lead = [...lead, { text: c ? `${c.text}\n${VOICE.casePrivacy}` : VOICE.caseNone }];
       d.wantCase = false;
       if (slots.length !== 2) {
         return finishQualifier(convo, ctx, d, "ลูกค้าขอตัวอย่างงาน · ยังไม่มีช่องเวลาว่างให้เสนอ", [
@@ -226,8 +228,7 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
         "qualifier:invite",
       );
     }
-    // เคสที่ไม่เกี่ยวกับงานที่ลูกค้าเล่า (คลัง Agent ให้ลูกค้าที่อยากตอบแชทอัตโนมัติ) = ข้ามดีกว่าเล่าผิดเรื่อง
-    if (c.key !== "agent" || agentRelevant(`${d.fields.task ?? ""} ${d.fields.pain ?? ""}`)) lead = [...lead, { text: c.text }];
+    if (c) lead = [...lead, { text: c.text }];
   }
 
   if (!d.meetingOffered && !d.fields.slot && slots.length === 2) {
@@ -743,7 +744,7 @@ export async function finishQualifier(
 
 /** งานที่ลูกค้าเล่าเกี่ยวกับคลังความรู้/Agent กลางไหม — ใช้ตัดสินว่าจะเล่าเคสคลัง Agent หรือข้าม */
 export function agentRelevant(text: string): boolean {
-  return /agent|เอเจน|ความรู้|คู่มือ|หลายแผนก|ทุกแผนก|ข้ามแผนก|เอกสาร|ถามตอบภายใน|ทีม|พนักงาน|ประสิทธิภาพ/i.test(text);
+  return agentWork(text);
 }
 
 /** ข้อความยาวที่ถามหลายข้อ (มีเลขข้อ หรือมีคำถาม ≥2 เรื่อง เช่น กี่วัน + ราคา + ได้อะไร) */
