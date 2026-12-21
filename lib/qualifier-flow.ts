@@ -212,8 +212,10 @@ async function advance(convo: Conversation, ctx: QualCtx, d: Draft, lead: OutPar
     d.caseKey = c?.key ?? null;
     if (d.wantCase) {
       // ลูกค้าถามหาตัวอย่างเอง → เคส + เรื่องชื่อลูกค้าในข้อความเดียว แล้วชวนนัด (ไม่ส่งซ้อน 3 ข้อความ)
-      lead = [...lead, { text: c ? `${c.text}\n${VOICE.casePrivacy}` : VOICE.caseNone }];
       d.wantCase = false;
+      // ไม่มีเคสตรงธุรกิจ → คำต้นข้อความเดียว (ถามโทรหรือ Online Meeting) แล้วส่งต่อต้น ไม่ชวนนัดซ้ำ
+      if (!c) return finishQualifier(convo, ctx, d, "ลูกค้าขอตัวอย่างงาน · ไม่มีเคสตรงธุรกิจ", [...lead, { text: VOICE.caseNone }]);
+      lead = [...lead, { text: `${c.text}\n${VOICE.casePrivacy}` }];
       if (slots.length !== 2) {
         return finishQualifier(convo, ctx, d, "ลูกค้าขอตัวอย่างงาน · ยังไม่มีช่องเวลาว่างให้เสนอ", [
           ...lead,

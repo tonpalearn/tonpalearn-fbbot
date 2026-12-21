@@ -225,13 +225,15 @@ describe("(b) เจ้าของโรงงานถามตัวอย่
     state.settings.meeting_slots = SLOTS;
     const o2 = await chat("10–100 ล้าน", "งานในโรงงาน", "มีตัวอย่างไหมครับ", "โรงงานฉีดพลาสติก");
     expect(texts(o2[2])).toEqual([VOICE.detailsUnknown]);
-    const ex = texts(o2[3]);
-    // ไม่มีเคสตรงธุรกิจ → บอกตรง ไม่ยกโรงสี (21 ธ.ค. 69)
-    expect(ex[0]).toBe(VOICE.caseNone);
-    expect(ex[0]).not.toContain("โรงสี");
-    expect(ex[1]).toContain(FREE_CALL_LINE);
+    // ไม่มีเคสตรงธุรกิจ → คำต้นข้อความเดียว แล้วส่งต่อต้น ไม่ยกโรงสี (21 ธ.ค. 69)
+    expect(o2[3]).toMatchObject({ kind: "handoff" });
+    expect(texts(o2[3])).toEqual([VOICE.caseNone]);
+    expect(VOICE.caseNone).toBe("ยินดีครับ ไม่ทราบสะดวกเรียนสายเป็นโทรศัพท์ หรือ Online Meeting ไหมครับ เพื่อให้ได้รายละเอียดที่ตรงความต้องการที่สุดครับ");
     expect(out.length).toBe(4);
 
+    reset();
+    state.settings.meeting_slots = SLOTS;
+    await chat("10–100 ล้าน", "งานในโรงงาน", "มีตัวอย่างไหมครับ", "โรงสีข้าว");
     const si = await say("SI?");
     expect(texts(si)).toEqual([VOICE.si1, VOICE.si2]);
     expect(si.kind === "multi" && si.parts[1].replies?.map((r) => r.title)).toEqual(["มีทีม IT", "ไม่มี"]);
