@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
 import { handoffAlert, notifyOwner } from "@/lib/notify";
 import { BOT_METADATA, verifySignature, sendText, sendQuickReplies, sendSenderAction, passThreadControl } from "@/lib/facebook";
 import { handleAttachment, handleIncoming, type BotAction } from "@/lib/brain";
+import { aiMode, recordShadow } from "@/lib/claude/brain";
 import type { OutPart } from "@/lib/qualifier";
 import * as store from "@/lib/store";
 
@@ -129,17 +130,40 @@ async function processEvent(pageId: string, event: MessagingEvent): Promise<void
     // ข้อความที่มาซ้อนกันในห้องเดียว → ทำทีละข้อความ ตัวหลังอ่านสถานะที่ตัวแรกบันทึกแล้ว (แชทจริง 11 ธ.ค. 69)
     const lockKey = `${pageId}:${psid}`;
     const holder = await store.lockConversation(lockKey);
+    let shadow: BotAction | null = null;
     try {
       const action = await handleIncoming({ pageId, psid, text, mid, postbackPayload });
       await deliver(pageId, psid, action);
+      shadow = action;
     } finally {
       await store.unlockConversation(lockKey, holder);
     }
     await store.markEventDone(eventKey);
+    // สมอง Claude โหมดทดลองเงียบ: ร่างเก็บไว้เทียบ หลังลูกค้าได้คำตอบและปล่อยล็อกห้องแล้ว (ล้มได้ ไม่กระทบลูกค้า)
+    const s = shadow as BotAction | null;
+    if (s && s.kind !== "silent" && !("source" in s && s.source.startsWith("claude:")) && !("reason" in s && s.reason.startsWith("Claude:")) && text.trim() !== "") {
+      try {
+        if ((await aiMode()) === "shadow") {
+          const contactId = await store.upsertContact({ pageId, psid });
+          const convo = await store.getOrCreateConversation(pageId, contactId);
+          await recordShadow({ pageId, conversationId: convo.id, customerText: text, scriptReply: actionText(s) });
+        }
+      } catch (err) {
+        console.error(`[claude] ร่างทดลองเงียบไม่สำเร็จ: ${(err as Error).message}`);
+      }
+    }
   } catch (err) {
     await store.markEventDone(eventKey, (err as Error).message);
     throw err;
   }
+}
+
+/** ข้อความที่บทเดิมส่งให้ลูกค้า (ไว้เทียบกับร่าง Claude) */
+function actionText(a: BotAction): string {
+  if (a.kind === "multi") return a.parts.map((p) => p.text).join("\n");
+  if (a.kind === "handoff") return [...(a.pre ?? []).map((p) => p.text), a.text].join("\n");
+  if (a.kind === "text" || a.kind === "quick_replies") return a.text;
+  return "";
 }
 
 /** เว้นจังหวะก่อนข้อความถัดไป 0.9–2.4 วินาที (ไม่ใช้ตอนรันเทสต์) */

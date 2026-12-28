@@ -437,14 +437,37 @@ export function startOfThaiDay(now = new Date()): Date {
  * ถ้าอ่านไม่ได้ ให้ถือว่า "เต็มเพดาน" ไว้ก่อน (fail-closed)
  * เพราะเพดานที่หายไปเงียบ ๆ ตอนฐานข้อมูลสะดุด อันตรายกว่าการโยนหาคนเกินจำเป็น
  */
+/** นับเฉพาะ Gemini · Claude มีเพดานแยก (countClaudeCallsToday) ไม่ให้ร่างโหมดทดลองกินโควตาบอตหลัก */
 export async function countAiCallsToday(pageId: string): Promise<number> {
   const { count, error } = await db()
     .from("usage_log")
     .select("id", { count: "exact", head: true })
     .eq("page_id", pageId)
+    .not("model", "ilike", "claude%")
     .gte("created_at", startOfThaiDay().toISOString());
   if (error) return Number.MAX_SAFE_INTEGER;
   return count ?? 0;
+}
+
+export async function countClaudeCallsToday(pageId: string): Promise<number> {
+  const { count, error } = await db()
+    .from("usage_log")
+    .select("id", { count: "exact", head: true })
+    .eq("page_id", pageId)
+    .ilike("model", "claude%")
+    .gte("created_at", startOfThaiDay().toISOString());
+  if (error) return Number.MAX_SAFE_INTEGER;
+  return count ?? 0;
+}
+
+/** ห้องนี้มี lead แล้วหรือยัง (กันบันทึกซ้ำ/แจ้ง LINE ซ้ำ) */
+export async function hasLead(conversationId: string): Promise<boolean> {
+  const { count, error } = await db()
+    .from("leads")
+    .select("id", { count: "exact", head: true })
+    .eq("conversation_id", conversationId);
+  if (error) return false;
+  return (count ?? 0) > 0;
 }
 
 export async function bumpHit(table: "rules" | "faq_entries", id: string): Promise<void> {
@@ -454,4 +477,52 @@ export async function bumpHit(table: "rules" | "faq_entries", id: string): Promi
       // ถ้ายังไม่มีฟังก์ชัน increment_hit ก็ข้ามไป ไม่ให้กระทบการตอบลูกค้า
     },
   );
+}
+
+/** แชทของห้องเรียงเก่า→ใหม่ สำหรับสมอง Claude · ไม่เอาข้อความระบบ (สรุปที่มีเบอร์ลูกค้า) */
+export async function getChatLines(
+  conversationId: string,
+  limit: number,
+): Promise<{ from: "customer" | "shop"; text: string }[]> {
+  const { data, error } = await db()
+    .from("messages")
+    .select("sender,content")
+    .eq("conversation_id", conversationId)
+    .neq("sender", "system")
+    .not("content", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? [])
+    .reverse()
+    .filter((m) => typeof m.content === "string" && m.content.trim() !== "")
+    .map((m) => ({ from: m.sender === "user" ? ("customer" as const) : ("shop" as const), text: m.content as string }));
+}
+
+/** ร่างของ Claude ในโหมดทดลองเงียบ (migration 0008) */
+export async function saveAiDraft(p: {
+  conversationId: string;
+  customerText: string;
+  scriptReply: string;
+  aiAction?: string;
+  aiMessages?: string[];
+  aiBasis?: string;
+  aiBlocked?: string | null;
+  inputTokens?: number;
+  outputTokens?: number;
+  error?: string;
+}): Promise<void> {
+  const { error } = await db().from("ai_drafts").insert({
+    conversation_id: p.conversationId,
+    customer_text: p.customerText,
+    script_reply: p.scriptReply,
+    ai_action: p.aiAction ?? null,
+    ai_messages: p.aiMessages ?? null,
+    ai_basis: p.aiBasis ?? null,
+    ai_blocked: p.aiBlocked ?? null,
+    input_tokens: p.inputTokens ?? null,
+    output_tokens: p.outputTokens ?? null,
+    error: p.error ?? null,
+  });
+  if (error) throw error;
 }

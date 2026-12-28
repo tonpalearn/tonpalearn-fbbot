@@ -28,6 +28,8 @@ import { newChatAlert, notifyOwner } from "./notify";
 import type { Conversation } from "./store";
 import { VOICE, detectAdEntry, isBotQuestion, isDocsRequest, isLikelyName, isQualDraft, looksLikeQuestion, type OutPart } from "./qualifier";
 import { continueQualifier, finishQualifier, startOpenQualifier, startQualifier } from "./qualifier-flow";
+import { aiMode } from "./claude/brain";
+import { claudeLive } from "./claude/live";
 
 export type BotAction =
   | { kind: "text"; text: string; source: string; confidence?: number }
@@ -191,6 +193,19 @@ export async function handleIncoming(msg: IncomingMessage): Promise<BotAction> {
       replies: MENU_REPLIES,
       source: "menu",
     };
+  }
+
+  // ── ชั้น 2b: สมอง Claude โหมด live (ต้นสั่ง 28 ธ.ค. 69) — หลังคำสั่งพิเศษ/ถามบอท/ขอเอกสาร
+  //    ข้อความแรกที่กดปุ่มจากแอดยังใช้บทเดิม · กติกาคำสำคัญแบบส่งต่อคนของแอดมินยังมาก่อน
+  //    Claude พัง/ถึงเพดาน → ตกลงไปใช้บทเดิมด้านล่าง
+  if (text.trim() !== "" && !(firstContact && detectAdEntry(text)) && (await aiMode()) === "live") {
+    const ruleHit = matchRule(text, await store.getActiveRules(msg.pageId));
+    if (ruleHit?.action === "handoff") {
+      void store.bumpHit("rules", ruleHit.id);
+      return startHandoff(convo.id, `กติกา: ${ruleHit.name}`);
+    }
+    const live = await claudeLive(convo, { contactId, psid: msg.psid }, text, profile.name);
+    if (live) return live;
   }
 
   // ── ชั้น 3: กำลังเก็บข้อมูลผู้สนใจ ────────────────────────────────────

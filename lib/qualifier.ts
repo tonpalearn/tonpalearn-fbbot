@@ -38,6 +38,8 @@ export interface OutPart {
 
 export interface QualDraft {
   flow: "qualifier";
+  /** สมอง Claude ตอบห้องนี้แล้ว (โหมด live) → ข้อความตามลูกค้าใช้แบบกลาง ไม่อิงขั้นที่บทเดิมค้างไว้ */
+  aiLive?: boolean;
   segment: Segment;
   button: string;
   revenueBand: string | null;

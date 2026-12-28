@@ -51,13 +51,15 @@ export const PREF_WAIT_TEXT = "หากสะดวก สามารถเล
 /** ต้นสั่ง 19 ธ.ค. 69 คำต่อคำ: ไม่ยกเคส (เคยยกเคสที่ไม่เกี่ยวกับงานลูกค้า) และไม่สั่งให้ "พิมพ์ว่า …" */
 export const TALK_DETAIL_TEXT = "ถ้าสนใจลักษณะนี้ ลองคุยรายละเอียดได้ครับ เผื่อได้แนวทางที่ใกล้เคียงกับความต้องการ";
 
-export type FollowupVariant = "ka_first" | "kho_case" | "kho2_offer" | "kho3_seen_case" | "kha_price" | "ngo_self" | "pref_wait";
+export type FollowupVariant = "ai_live" | "ka_first" | "kho_case" | "kho2_offer" | "kho3_seen_case" | "kha_price" | "ngo_self" | "pref_wait";
 
 /** เลือกข้อความตามสิ่งที่ได้จากลูกค้าแล้ว (BOT-VOICE 3.6 ก–ง) */
 export function pickFollowup(
   d: QualDraft,
   slots: string[],
 ): { variant: FollowupVariant; parts: OutPart[]; patch?: Partial<QualDraft> } {
+  // Claude ตอบห้องนี้ไปแล้ว → ขั้นในร่างไม่ตรงกับแชทจริง ใช้ข้อความกลางคำต้น (19 ธ.ค. 69)
+  if (d.aiLive) return { variant: "ai_live", parts: [{ text: TALK_DETAIL_TEXT }] };
   // ให้เบอร์แล้วแต่ยังไม่บอกเวลา → ชวนเล่าความต้องการไว้ก่อน (ต้นสั่ง 12 ธ.ค. 69 คำต่อคำ)
   // ปลด pending เวลา: ข้อความถัดไปของลูกค้าเป็นความต้องการ ไม่ใช่ช่วงเวลา → บอตรับคำแล้วส่งต่อต้น
   if (d.pending === "pref_time" && d.fields.contact) {
